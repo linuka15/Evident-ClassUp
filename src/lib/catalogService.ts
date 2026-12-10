@@ -182,15 +182,15 @@ async function writeCatalogDocument(
   const hasValidCreatedAt = isTimestampLike(existingData.createdAt);
   const hasOnlyAllowedKeys = Object.keys(existingData).every((k) => allowedKeys.includes(k));
   const hasNoNullValues = Object.values(existingData).every((v) => v !== null && v !== undefined);
+  const useUpdateDoc =
+    hasValidId &&
+    hasValidCreatedBy &&
+    hasValidCreatedAt &&
+    hasOnlyAllowedKeys &&
+    hasNoNullValues;
 
   try {
-    if (
-      hasValidId &&
-      hasValidCreatedBy &&
-      hasValidCreatedAt &&
-      hasOnlyAllowedKeys &&
-      hasNoNullValues
-    ) {
+    if (useUpdateDoc) {
       const { id: _omittedId, ...updateFields } = payload;
       const patch: Record<string, unknown> = {
         ...updateFields,
@@ -211,7 +211,28 @@ async function writeCatalogDocument(
       });
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
+    const pathways = Array.isArray(payload.pathways) ? (payload.pathways as EligibilityPathway[]) : [];
+    const totalPathwayIds = pathways.reduce(
+      (sum, p) =>
+        sum +
+        (p.streamIds?.length ?? 0) +
+        (p.basket1SubjectIds?.length ?? 0) +
+        (p.basket2SubjectIds?.length ?? 0) +
+        (p.basket3SubjectIds?.length ?? 0),
+      0
+    );
+    handleFirestoreError(error, OperationType.UPDATE, path, {
+      writeMode: useUpdateDoc ? 'updateDoc' : 'setDoc',
+      hasValidId,
+      hasValidCreatedBy,
+      hasValidCreatedAt,
+      hasOnlyAllowedKeys,
+      hasNoNullValues,
+      existingKeys: Object.keys(existingData),
+      payloadKeys: Object.keys(payload),
+      pathwayCount: pathways.length,
+      totalPathwayIds,
+    });
   }
 }
 
