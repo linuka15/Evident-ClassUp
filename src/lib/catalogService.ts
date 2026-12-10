@@ -131,7 +131,7 @@ export async function fetchCatalogData(isAdmin: boolean): Promise<CatalogData> {
         ? query(colRef, limit(500))
         : query(colRef, where('isPublished', '==', true), limit(500));
       const snap = await getDocs(q);
-      return snap.docs.map((d) => d.data() as T);
+      return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as T);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, colName);
     }
@@ -177,6 +177,14 @@ export async function saveStream(
   };
 
   const path = `streams/${id}`;
+  if (isNew) {
+    const existingSnap = await getDoc(doc(db, 'streams', id));
+    if (existingSnap.exists()) {
+      throw new Error(
+        `A stream with ID "${id}" already exists. Edit the existing stream or choose a different Document ID.`
+      );
+    }
+  }
   try {
     if (isNew) {
       await setDoc(doc(db, 'streams', id), {
@@ -235,6 +243,14 @@ export async function saveSubject(
   };
 
   const path = `subjects/${id}`;
+  if (isNew) {
+    const existingSnap = await getDoc(doc(db, 'subjects', id));
+    if (existingSnap.exists()) {
+      throw new Error(
+        `A subject with ID "${id}" already exists. Edit the existing subject or choose a different Document ID.`
+      );
+    }
+  }
   try {
     if (isNew) {
       await setDoc(doc(db, 'subjects', id), {
@@ -300,6 +316,14 @@ export async function saveUniversity(
   };
 
   const path = `universities/${id}`;
+  if (isNew) {
+    const existingSnap = await getDoc(doc(db, 'universities', id));
+    if (existingSnap.exists()) {
+      throw new Error(
+        `A university with ID "${id}" already exists. Edit the existing university or choose a different Document ID.`
+      );
+    }
+  }
   try {
     if (isNew) {
       await setDoc(doc(db, 'universities', id), {
@@ -370,6 +394,20 @@ export async function saveCourse(
   }
 
   const path = `courses/${id}`;
+  const uniSnap = await getDoc(doc(db, 'universities', universityId));
+  if (!uniSnap.exists()) {
+    throw new Error(
+      `Referenced university "${universityId}" was not found in Firestore. Please save or select a valid university in Step 03 first.`
+    );
+  }
+  if (isNew) {
+    const existingSnap = await getDoc(doc(db, 'courses', id));
+    if (existingSnap.exists()) {
+      throw new Error(
+        `A degree course with ID "${id}" already exists. Edit the existing course or enter a unique Document ID.`
+      );
+    }
+  }
   try {
     if (isNew) {
       await setDoc(doc(db, 'courses', id), {
@@ -379,8 +417,9 @@ export async function saveCourse(
         updatedAt: serverTimestamp(),
       });
     } else {
+      const { id: _omittedId, ...updateFields } = payload;
       await updateDoc(doc(db, 'courses', id), {
-        ...payload,
+        ...updateFields,
         updatedAt: serverTimestamp(),
       });
     }

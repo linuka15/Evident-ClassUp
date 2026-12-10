@@ -1754,7 +1754,8 @@ export function CatalogStudio() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-[#1C1917]">
-                    3-Basket Eligibility Pathways
+                    3-Basket Eligibility Pathways ({coursePathways.length}/
+                    {FIELD_LIMITS.coursePathwaysMax})
                   </h3>
                   <p className="text-xs text-[#57534E]">
                     Assign subjects from all 3 Baskets (any number of subjects per Basket).
@@ -1762,19 +1763,24 @@ export function CatalogStudio() {
                 </div>
                 <button
                   type="button"
+                  disabled={coursePathways.length >= FIELD_LIMITS.coursePathwaysMax}
                   onClick={() =>
-                    setCoursePathways((prev) => [
-                      ...prev,
-                      {
-                        label: `Pathway ${prev.length + 1}`,
-                        streamIds: courseStreamIds,
-                        basket1SubjectIds: [],
-                        basket2SubjectIds: [],
-                        basket3SubjectIds: [],
-                      },
-                    ])
+                    setCoursePathways((prev) =>
+                      prev.length >= FIELD_LIMITS.coursePathwaysMax
+                        ? prev
+                        : [
+                            ...prev,
+                            {
+                              label: `Pathway ${prev.length + 1}`,
+                              streamIds: courseStreamIds,
+                              basket1SubjectIds: [],
+                              basket2SubjectIds: [],
+                              basket3SubjectIds: [],
+                            },
+                          ]
+                    )
                   }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F4F0E8] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F4F0E8] disabled:opacity-50 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Pathway
