@@ -1,20 +1,29 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  countTotalBasketCombinations,
   evaluateCourseEligibility,
   evaluatePathway,
   generateValidCombinationsPreview,
+  hydratePathwayToBaskets,
 } from '../src/lib/eligibility.ts';
 import type { ALSubject, DegreeCourse, University } from '../src/types/catalog.ts';
 
 const subjects: ALSubject[] = [
-  { id: 'combined-mathematics', name: 'Combined Mathematics', code: '01', streamIds: ['physical-science'], isCommon: false, isPublished: true },
-  { id: 'physics', name: 'Physics', code: '02', streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
-  { id: 'chemistry', name: 'Chemistry', code: '03', streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
-  { id: 'biology', name: 'Biology', code: '09', streamIds: ['biological-science'], isCommon: false, isPublished: true },
-  { id: 'ict', name: 'Information & Communication Technology', code: '20', streamIds: ['physical-science', 'commerce', 'arts'], isCommon: true, isPublished: true },
-  { id: 'accounting', name: 'Accounting', code: '33', streamIds: ['commerce'], isCommon: false, isPublished: true },
-  { id: 'economics', name: 'Economics', code: '21', streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
+  // Basket 1
+  { id: 'combined-mathematics', name: 'Combined Mathematics', code: '01', basket: 'basket-1', streamIds: ['physical-science'], isCommon: false, isPublished: true },
+  { id: 'higher-mathematics', name: 'Higher Mathematics', code: '07', basket: 'basket-1', streamIds: ['physical-science'], isCommon: false, isPublished: true },
+  { id: 'biology', name: 'Biology', code: '09', basket: 'basket-1', streamIds: ['biological-science'], isCommon: false, isPublished: true },
+  { id: 'accounting', name: 'Accounting', code: '33', basket: 'basket-1', streamIds: ['commerce'], isCommon: false, isPublished: true },
+  // Basket 2
+  { id: 'physics', name: 'Physics', code: '02', basket: 'basket-2', streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
+  { id: 'business-studies', name: 'Business Studies', code: '32', basket: 'basket-2', streamIds: ['commerce'], isCommon: false, isPublished: true },
+  { id: 'geography', name: 'Geography', code: '22', basket: 'basket-2', streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
+  // Basket 3
+  { id: 'chemistry', name: 'Chemistry', code: '03', basket: 'basket-3', streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
+  { id: 'ict', name: 'Information & Communication Technology', code: '20', basket: 'basket-3', streamIds: ['physical-science', 'commerce', 'arts'], isCommon: true, isPublished: true },
+  { id: 'economics', name: 'Economics', code: '21', basket: 'basket-3', streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
+  { id: 'business-statistics', name: 'Business Statistics', code: '31', basket: 'basket-3', streamIds: ['commerce'], isCommon: false, isPublished: true },
 ];
 
 const subjectById = new Map(subjects.map((s) => [s.id, s]));
@@ -42,7 +51,7 @@ const universities: University[] = [
     shortCode: 'UOC',
     city: 'Colombo',
     type: 'State University',
-    faculties: ['School of Computing (UCSC)'],
+    faculties: ['School of Computing (UCSC)', 'Faculty of Management & Finance'],
     isPublished: true,
   },
 ];
@@ -59,9 +68,9 @@ const engineeringCourse: DegreeCourse = {
     {
       label: 'Physical Science Core',
       streamIds: ['physical-science'],
-      requiredSubjectIds: ['combined-mathematics', 'physics', 'chemistry'],
-      electiveSubjectIds: [],
-      electivePickCount: 0,
+      basket1SubjectIds: ['combined-mathematics', 'higher-mathematics'],
+      basket2SubjectIds: ['physics'],
+      basket3SubjectIds: ['chemistry'],
     },
   ],
   isPublished: true,
@@ -77,23 +86,23 @@ const multiPathwayComputingCourse: DegreeCourse = {
     {
       label: 'Physical Science Pathway',
       streamIds: ['physical-science'],
-      requiredSubjectIds: ['combined-mathematics', 'physics'],
-      electiveSubjectIds: ['chemistry', 'ict'],
-      electivePickCount: 1,
+      basket1SubjectIds: ['combined-mathematics', 'higher-mathematics'],
+      basket2SubjectIds: ['physics'],
+      basket3SubjectIds: ['chemistry', 'ict'],
     },
     {
-      label: 'Commerce + ICT Pathway',
+      label: 'Commerce Multi-Subject Basket Pathway',
       streamIds: ['commerce'],
-      requiredSubjectIds: ['accounting', 'ict'],
-      electiveSubjectIds: ['economics'],
-      electivePickCount: 1,
+      basket1SubjectIds: ['accounting'],
+      basket2SubjectIds: ['business-studies', 'geography'],
+      basket3SubjectIds: ['economics', 'ict', 'business-statistics'],
     },
   ],
   isPublished: true,
 };
 
-describe('Local Sri Lankan A/L Eligibility Matching Engine', () => {
-  it('marks exact 3-subject match as eligible with clear explanation', () => {
+describe('Local Sri Lankan A/L 3-Basket Eligibility Matching Engine', () => {
+  it('marks 3 subjects chosen from all 3 baskets as eligible when each basket matches', () => {
     const res = evaluateCourseEligibility(
       engineeringCourse,
       'physical-science',
@@ -107,11 +116,27 @@ describe('Local Sri Lankan A/L Eligibility Matching Engine', () => {
     assert.match(res.bestPathway?.summaryText ?? '', /Matched via Combined Mathematics · Physics · Chemistry/);
   });
 
+  it('supports multiple subjects assigned per basket inside a course pathway', () => {
+    const commercePathway = multiPathwayComputingCourse.pathways[1];
+    assert.equal(countTotalBasketCombinations(commercePathway), 6); // 1 x 2 x 3
+
+    const res = evaluateCourseEligibility(
+      multiPathwayComputingCourse,
+      'commerce',
+      ['accounting', 'geography', 'business-statistics'],
+      subjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(res.status, 'eligible');
+    assert.equal(res.bestPathway?.pathway.label, 'Commerce Multi-Subject Basket Pathway');
+  });
+
   it('rejects incompatible A/L stream with explicit stream reason', () => {
     const res = evaluateCourseEligibility(
       engineeringCourse,
       'commerce',
-      ['accounting', 'economics', 'ict'],
+      ['accounting', 'business-studies', 'economics'],
       subjectById,
       universityById,
       streamById
@@ -121,31 +146,7 @@ describe('Local Sri Lankan A/L Eligibility Matching Engine', () => {
     assert.match(res.bestPathway?.summaryText ?? '', /Requires Physical Science stream/);
   });
 
-  it('supports multiple pathways and picks the matching pathway for the student stream', () => {
-    const phyIct = evaluateCourseEligibility(
-      multiPathwayComputingCourse,
-      'physical-science',
-      ['combined-mathematics', 'physics', 'ict'],
-      subjectById,
-      universityById,
-      streamById
-    );
-    assert.equal(phyIct.status, 'eligible');
-    assert.equal(phyIct.bestPathway?.pathway.label, 'Physical Science Pathway');
-
-    const comIct = evaluateCourseEligibility(
-      multiPathwayComputingCourse,
-      'commerce',
-      ['accounting', 'ict', 'economics'],
-      subjectById,
-      universityById,
-      streamById
-    );
-    assert.equal(comIct.status, 'eligible');
-    assert.equal(comIct.bestPathway?.pathway.label, 'Commerce + ICT Pathway');
-  });
-
-  it('identifies 1-subject-away near matches and explains what to swap', () => {
+  it('identifies 1-basket-away near matches and explains which basket to swap', () => {
     const nearMatch = evaluateCourseEligibility(
       engineeringCourse,
       'physical-science',
@@ -155,28 +156,26 @@ describe('Local Sri Lankan A/L Eligibility Matching Engine', () => {
       streamById
     );
     assert.equal(nearMatch.status, 'near-match');
-    assert.match(nearMatch.bestPathway?.summaryText ?? '', /Swap 1 subject for Chemistry/);
+    assert.match(nearMatch.bestPathway?.summaryText ?? '', /Swap Basket 3 subject for Chemistry/);
   });
 
-  it('explains missing subjects when 2+ subjects do not match', () => {
+  it('explains missing baskets when 2 or more baskets do not match', () => {
     const ineligible = evaluateCourseEligibility(
       engineeringCourse,
       'physical-science',
-      ['biology', 'ict', 'accounting'],
+      ['biology', 'business-studies', 'ict'],
       subjectById,
       universityById,
       streamById
     );
     assert.equal(ineligible.status, 'ineligible');
-    assert.match(
-      ineligible.bestPathway?.summaryText ?? '',
-      /Missing Combined Mathematics · Physics · Chemistry/
-    );
+    assert.match(ineligible.bestPathway?.summaryText ?? '', /Missing Basket 1/);
+    assert.match(ineligible.bestPathway?.summaryText ?? '', /Basket 2/);
   });
 
-  it('tracks partial selection (1-2 subjects) as in-progress when achievable', () => {
+  it('tracks incomplete basket selections (< 3 baskets) as in-progress', () => {
     const partial = evaluateCourseEligibility(
-      multiPathwayComputingCourse,
+      engineeringCourse,
       'physical-science',
       ['combined-mathematics'],
       subjectById,
@@ -184,29 +183,59 @@ describe('Local Sri Lankan A/L Eligibility Matching Engine', () => {
       streamById
     );
     assert.equal(partial.status, 'in-progress');
-    assert.match(partial.bestPathway?.summaryText ?? '', /Needs Physics/);
+    assert.match(partial.bestPathway?.summaryText ?? '', /Needs Basket 2 \(Physics\) \+ Basket 3 \(Chemistry\)/);
   });
 
-  it('deduplicates repeated subject IDs and supports elective pick counts', () => {
-    const ev = evaluatePathway(
-      multiPathwayComputingCourse.pathways[0],
-      'physical-science',
-      ['combined-mathematics', 'combined-mathematics', 'physics'],
-      subjectById,
-      streamById
+  it('hydrates legacy pathways cleanly into 3-basket pools', () => {
+    const hydrated = hydratePathwayToBaskets(
+      {
+        label: 'Legacy Phy',
+        streamIds: ['physical-science'],
+        basket1SubjectIds: [],
+        basket2SubjectIds: [],
+        basket3SubjectIds: [],
+        requiredSubjectIds: ['combined-mathematics', 'physics'],
+        electiveSubjectIds: ['chemistry', 'ict'],
+        electivePickCount: 1,
+      },
+      subjectById
     );
-    assert.equal(ev.status, 'in-progress');
-    assert.equal(ev.totalMissingCount, 1);
+    assert.deepEqual(hydrated.basket1SubjectIds, ['combined-mathematics']);
+    assert.deepEqual(hydrated.basket2SubjectIds, ['physics']);
+    assert.deepEqual(hydrated.basket3SubjectIds, ['chemistry', 'ict']);
   });
 
-  it('generates accurate 3-subject combination previews for pathways', () => {
+  it('generates 3-basket combination previews up to maxSamples', () => {
     const combos = generateValidCombinationsPreview(
       multiPathwayComputingCourse.pathways[0],
-      subjectById
+      subjectById,
+      10
     );
     assert.deepEqual(combos, [
       'Combined Mathematics + Physics + Chemistry',
       'Combined Mathematics + Physics + Information & Communication Technology',
+      'Higher Mathematics + Physics + Chemistry',
+      'Higher Mathematics + Physics + Information & Communication Technology',
     ]);
+  });
+
+  it('retains deterministic legacy evaluation when basket pools are empty', () => {
+    const ev = evaluatePathway(
+      {
+        label: 'Legacy Fallback',
+        streamIds: ['physical-science'],
+        basket1SubjectIds: [],
+        basket2SubjectIds: [],
+        basket3SubjectIds: [],
+        requiredSubjectIds: ['combined-mathematics', 'physics'],
+        electiveSubjectIds: ['chemistry', 'ict'],
+        electivePickCount: 1,
+      },
+      'physical-science',
+      ['combined-mathematics', 'physics', 'ict'],
+      subjectById,
+      streamById
+    );
+    assert.equal(ev.status, 'eligible');
   });
 });

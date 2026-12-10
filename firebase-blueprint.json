@@ -49,7 +49,7 @@
     },
     "Subject": {
       "title": "Subject",
-      "description": "A GCE A/L subject linked to one or more academic streams.",
+      "description": "A GCE A/L subject assigned to strictly one of the 3 Subject Baskets and linked to academic streams.",
       "type": "object",
       "properties": {
         "id": {
@@ -67,6 +67,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 20
+        },
+        "basket": {
+          "type": "string",
+          "enum": ["basket-1", "basket-2", "basket-3"],
+          "description": "Mutually exclusive basket assignment (one basket only per subject)."
         },
         "streamIds": {
           "type": "array",
@@ -92,7 +97,7 @@
           "format": "date-time"
         }
       },
-      "required": ["id", "name", "code", "streamIds", "isCommon", "isPublished", "createdBy", "createdAt", "updatedAt"]
+      "required": ["id", "name", "code", "basket", "streamIds", "isCommon", "isPublished", "createdBy", "createdAt", "updatedAt"]
     },
     "University": {
       "title": "University",
@@ -161,7 +166,7 @@
     },
     "DegreeCourse": {
       "title": "DegreeCourse",
-      "description": "An undergraduate degree program with one or more 3-subject eligibility pathways and optional profile metadata.",
+      "description": "An undergraduate degree program with one or more 3-basket eligibility pathways and optional profile metadata.",
       "type": "object",
       "properties": {
         "id": {
@@ -196,7 +201,7 @@
         },
         "pathways": {
           "type": "array",
-          "description": "Valid 3-subject combination rules (max 12)."
+          "description": "Valid 3-basket combination pathways (max 8; each includes basket1SubjectIds, basket2SubjectIds, basket3SubjectIds up to 30 subjects each)."
         },
         "durationYears": {
           "type": "number"
@@ -262,7 +267,7 @@
     },
     "/subjects/{subjectId}": {
       "schema": { "$ref": "#/entities/Subject" },
-      "description": "Sri Lankan GCE A/L subjects and stream associations."
+      "description": "Sri Lankan GCE A/L subjects, basket category, and stream associations."
     },
     "/universities/{universityId}": {
       "schema": { "$ref": "#/entities/University" },
@@ -270,7 +275,7 @@
     },
     "/courses/{courseId}": {
       "schema": { "$ref": "#/entities/DegreeCourse" },
-      "description": "Degree programs with 3-subject eligibility pathways."
+      "description": "Degree programs with 3-basket eligibility pathways."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

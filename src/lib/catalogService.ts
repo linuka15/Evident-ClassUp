@@ -17,10 +17,14 @@ import {
   ALSubject,
   CatalogData,
   DegreeCourse,
+  EligibilityPathway,
   FIELD_LIMITS,
   ID_PATTERN,
+  inferDefaultBasket,
+  isSubjectBasketId,
   University,
 } from '../types/catalog';
+import { hydratePathwayToBaskets } from './eligibility';
 import { db, handleFirestoreError, OperationType } from './firebase';
 
 function trimTo(val: string | undefined, max: number): string {
@@ -35,6 +39,20 @@ function assertValidId(id: string, label: string): string {
   return clean;
 }
 
+function normalizeIdList(ids: string[] | undefined, max: number): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of ids ?? []) {
+    const clean = (raw ?? '').trim().slice(0, FIELD_LIMITS.idMax);
+    if (clean && ID_PATTERN.test(clean) && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= max) break;
+    }
+  }
+  return out;
+}
+
 function assertSafeWebsiteUrl(rawUrl: string | undefined): string {
   const clean = trimTo(rawUrl, FIELD_LIMITS.universityWebsiteMax);
   if (!clean) return '';
@@ -42,6 +60,52 @@ function assertSafeWebsiteUrl(rawUrl: string | undefined): string {
     throw new Error('University website URL must start with http:// or https://.');
   }
   return clean;
+}
+
+function buildValidatedPathways(
+  rawPathways: EligibilityPathway[] | undefined,
+  subjectById?: Map<string, ALSubject>
+): EligibilityPathway[] {
+  const sliced = (rawPathways ?? []).slice(0, FIELD_LIMITS.coursePathwaysMax);
+  if (sliced.length === 0) {
+    throw new Error('At least one 3-basket eligibility pathway is required.');
+  }
+
+  return sliced.map((raw, idx) => {
+    const hydrated = subjectById ? hydratePathwayToBaskets(raw, subjectById) : raw;
+    const basket1SubjectIds = normalizeIdList(
+      hydrated.basket1SubjectIds,
+      FIELD_LIMITS.pathwayBasketMax
+    );
+    const basket2SubjectIds = normalizeIdList(
+      hydrated.basket2SubjectIds,
+      FIELD_LIMITS.pathwayBasketMax
+    );
+    const basket3SubjectIds = normalizeIdList(
+      hydrated.basket3SubjectIds,
+      FIELD_LIMITS.pathwayBasketMax
+    );
+
+    if (
+      basket1SubjectIds.length === 0 ||
+      basket2SubjectIds.length === 0 ||
+      basket3SubjectIds.length === 0
+    ) {
+      throw new Error(
+        `Pathway ${idx + 1} ("${
+          hydrated.label || 'Eligibility Pathway'
+        }") must include at least one subject from each of Basket 1, Basket 2, and Basket 3.`
+      );
+    }
+
+    return {
+      label: trimTo(hydrated.label, FIELD_LIMITS.pathwayLabelMax) || `Pathway ${idx + 1}`,
+      streamIds: normalizeIdList(hydrated.streamIds, FIELD_LIMITS.courseStreamsMax),
+      basket1SubjectIds,
+      basket2SubjectIds,
+      basket3SubjectIds,
+    };
+  });
 }
 
 export async function checkIsAdminUser(
@@ -73,12 +137,17 @@ export async function fetchCatalogData(isAdmin: boolean): Promise<CatalogData> {
     }
   };
 
-  const [streams, subjects, universities, courses] = await Promise.all([
+  const [streams, rawSubjects, universities, courses] = await Promise.all([
     fetchCollection<AcademicStream>('streams'),
     fetchCollection<ALSubject>('subjects'),
     fetchCollection<University>('universities'),
     fetchCollection<DegreeCourse>('courses'),
   ]);
+
+  const subjects: ALSubject[] = rawSubjects.map((sub) => ({
+    ...sub,
+    basket: isSubjectBasketId(sub.basket) ? sub.basket : inferDefaultBasket(sub),
+  }));
 
   streams.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
   subjects.sort((a, b) => a.name.localeCompare(b.name));
@@ -149,13 +218,17 @@ export async function saveSubject(
   const name = trimTo(input.name, FIELD_LIMITS.subjectNameMax);
   const code = trimTo(input.code, FIELD_LIMITS.subjectCodeMax);
   if (!name || !code) throw new Error('Subject name and code are required.');
+  if (!isSubjectBasketId(input.basket)) {
+    throw new Error('Each subject must belong to exactly one Basket (Basket 1, Basket 2, or Basket 3).');
+  }
 
-  const streamIds = (input.streamIds ?? []).slice(0, FIELD_LIMITS.subjectStreamsMax);
+  const streamIds = normalizeIdList(input.streamIds, FIELD_LIMITS.subjectStreamsMax);
 
   const payload = {
     id,
     name,
     code,
+    basket: input.basket,
     streamIds,
     isCommon: Boolean(input.isCommon),
     isPublished: Boolean(input.isPublished),
@@ -174,6 +247,7 @@ export async function saveSubject(
       await updateDoc(doc(db, 'subjects', id), {
         name: payload.name,
         code: payload.code,
+        basket: payload.basket,
         streamIds: payload.streamIds,
         isCommon: payload.isCommon,
         isPublished: payload.isPublished,
@@ -275,19 +349,8 @@ export async function saveCourse(
     throw new Error('Course name and course code are required.');
   }
 
-  const pathways = (input.pathways ?? []).slice(0, FIELD_LIMITS.coursePathwaysMax).map((p) => ({
-    label: trimTo(p.label, FIELD_LIMITS.pathwayLabelMax) || 'Eligibility Pathway',
-    streamIds: (p.streamIds ?? []).slice(0, FIELD_LIMITS.courseStreamsMax),
-    requiredSubjectIds: (p.requiredSubjectIds ?? []).slice(0, FIELD_LIMITS.pathwayRequiredMax),
-    electiveSubjectIds: (p.electiveSubjectIds ?? []).slice(0, FIELD_LIMITS.pathwayElectiveMax),
-    electivePickCount: Math.max(0, Math.min(3, Number(p.electivePickCount) || 0)),
-  }));
-
-  if (pathways.length === 0) {
-    throw new Error('At least one 3-subject eligibility pathway is required.');
-  }
-
-  const allowedStreamIds = (input.allowedStreamIds ?? []).slice(0, FIELD_LIMITS.courseStreamsMax);
+  const pathways = buildValidatedPathways(input.pathways);
+  const allowedStreamIds = normalizeIdList(input.allowedStreamIds, FIELD_LIMITS.courseStreamsMax);
 
   const payload: Record<string, unknown> = {
     id,
@@ -337,10 +400,16 @@ export async function removeCourse(id: string): Promise<void> {
 
 export async function importCatalogBundle(
   bundle: Partial<CatalogData>,
-  uid: string
+  uid: string,
+  existingSubjects: ALSubject[] = []
 ): Promise<{ streams: number; subjects: number; universities: number; courses: number }> {
   type Op = { col: string; id: string; data: Record<string, unknown> };
   const ops: Op[] = [];
+
+  const subjectMap = new Map<string, ALSubject>();
+  for (const existing of existingSubjects) {
+    subjectMap.set(existing.id, existing);
+  }
 
   for (const s of bundle.streams ?? []) {
     const id = assertValidId(s.id, 'Stream');
@@ -363,16 +432,22 @@ export async function importCatalogBundle(
 
   for (const sub of bundle.subjects ?? []) {
     const id = assertValidId(sub.id, 'Subject');
+    const basket = isSubjectBasketId(sub.basket) ? sub.basket : inferDefaultBasket(sub);
+    const normalizedSub: ALSubject = {
+      id,
+      name: trimTo(sub.name, FIELD_LIMITS.subjectNameMax),
+      code: trimTo(sub.code, FIELD_LIMITS.subjectCodeMax),
+      basket,
+      streamIds: normalizeIdList(sub.streamIds, FIELD_LIMITS.subjectStreamsMax),
+      isCommon: Boolean(sub.isCommon),
+      isPublished: sub.isPublished ?? true,
+    };
+    subjectMap.set(id, normalizedSub);
     ops.push({
       col: 'subjects',
       id,
       data: {
-        id,
-        name: trimTo(sub.name, FIELD_LIMITS.subjectNameMax),
-        code: trimTo(sub.code, FIELD_LIMITS.subjectCodeMax),
-        streamIds: (sub.streamIds ?? []).slice(0, FIELD_LIMITS.subjectStreamsMax),
-        isCommon: Boolean(sub.isCommon),
-        isPublished: sub.isPublished ?? true,
+        ...normalizedSub,
         createdBy: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -406,20 +481,15 @@ export async function importCatalogBundle(
   for (const c of bundle.courses ?? []) {
     const id = assertValidId(c.id, 'Course');
     const universityId = assertValidId(c.universityId, 'University');
+    const pathways = buildValidatedPathways(c.pathways, subjectMap);
     const courseData: Record<string, unknown> = {
       id,
       name: trimTo(c.name, FIELD_LIMITS.courseNameMax),
       courseCode: trimTo(c.courseCode, FIELD_LIMITS.courseCodeMax),
       universityId,
       facultyName: trimTo(c.facultyName, FIELD_LIMITS.facultyNameMax),
-      allowedStreamIds: (c.allowedStreamIds ?? []).slice(0, FIELD_LIMITS.courseStreamsMax),
-      pathways: (c.pathways ?? []).slice(0, FIELD_LIMITS.coursePathwaysMax).map((p) => ({
-        label: trimTo(p.label, FIELD_LIMITS.pathwayLabelMax) || 'Eligibility Pathway',
-        streamIds: (p.streamIds ?? []).slice(0, FIELD_LIMITS.courseStreamsMax),
-        requiredSubjectIds: (p.requiredSubjectIds ?? []).slice(0, FIELD_LIMITS.pathwayRequiredMax),
-        electiveSubjectIds: (p.electiveSubjectIds ?? []).slice(0, FIELD_LIMITS.pathwayElectiveMax),
-        electivePickCount: Math.max(0, Math.min(3, Number(p.electivePickCount) || 0)),
-      })),
+      allowedStreamIds: normalizeIdList(c.allowedStreamIds, FIELD_LIMITS.courseStreamsMax),
+      pathways,
       medium: trimTo(c.medium, FIELD_LIMITS.mediumMax),
       overview: trimTo(c.overview, FIELD_LIMITS.overviewMax),
       isPublished: c.isPublished ?? true,

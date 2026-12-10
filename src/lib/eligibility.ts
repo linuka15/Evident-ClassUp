@@ -1,10 +1,15 @@
-import type {
+import {
   ALSubject,
+  BasketMatchDetail,
   CourseMatchResult,
   DegreeCourse,
   EligibilityPathway,
   EligibilityStatus,
+  getBasketLabel,
+  inferDefaultBasket,
   PathwayEvaluation,
+  SUBJECT_BASKET_IDS,
+  SubjectBasketId,
   University,
 } from '../types/catalog';
 
@@ -21,6 +26,96 @@ function statusRank(status: EligibilityStatus): number {
   }
 }
 
+export function getSubjectBasket(
+  subjectId: string,
+  subjectById: Map<string, ALSubject>
+): SubjectBasketId {
+  const sub = subjectById.get(subjectId);
+  if (sub?.basket) return sub.basket;
+  return inferDefaultBasket({ id: subjectId, code: sub?.code, name: sub?.name });
+}
+
+export function groupSelectedByBasket(
+  selectedSubjectIds: string[],
+  subjectById: Map<string, ALSubject>
+): Record<SubjectBasketId, string | null> {
+  const result: Record<SubjectBasketId, string | null> = {
+    'basket-1': null,
+    'basket-2': null,
+    'basket-3': null,
+  };
+  for (const id of selectedSubjectIds) {
+    const basket = getSubjectBasket(id, subjectById);
+    if (!result[basket]) {
+      result[basket] = id;
+    }
+  }
+  return result;
+}
+
+export function hasBasketPools(pathway: EligibilityPathway): boolean {
+  return (
+    (pathway.basket1SubjectIds?.length ?? 0) > 0 ||
+    (pathway.basket2SubjectIds?.length ?? 0) > 0 ||
+    (pathway.basket3SubjectIds?.length ?? 0) > 0
+  );
+}
+
+export function getPathwayBasketPool(
+  pathway: EligibilityPathway,
+  basketId: SubjectBasketId
+): string[] {
+  switch (basketId) {
+    case 'basket-1':
+      return pathway.basket1SubjectIds ?? [];
+    case 'basket-2':
+      return pathway.basket2SubjectIds ?? [];
+    case 'basket-3':
+      return pathway.basket3SubjectIds ?? [];
+  }
+}
+
+export function hydratePathwayToBaskets(
+  pathway: EligibilityPathway,
+  subjectById: Map<string, ALSubject>
+): EligibilityPathway {
+  if (hasBasketPools(pathway)) {
+    return {
+      ...pathway,
+      basket1SubjectIds: [...(pathway.basket1SubjectIds ?? [])],
+      basket2SubjectIds: [...(pathway.basket2SubjectIds ?? [])],
+      basket3SubjectIds: [...(pathway.basket3SubjectIds ?? [])],
+    };
+  }
+  const b1 = new Set<string>();
+  const b2 = new Set<string>();
+  const b3 = new Set<string>();
+  const allLegacyIds = [
+    ...(pathway.requiredSubjectIds ?? []),
+    ...(pathway.electiveSubjectIds ?? []),
+  ];
+  for (const id of allLegacyIds) {
+    const basket = getSubjectBasket(id, subjectById);
+    if (basket === 'basket-1') b1.add(id);
+    else if (basket === 'basket-2') b2.add(id);
+    else b3.add(id);
+  }
+  return {
+    ...pathway,
+    basket1SubjectIds: Array.from(b1),
+    basket2SubjectIds: Array.from(b2),
+    basket3SubjectIds: Array.from(b3),
+  };
+}
+
+export function countTotalBasketCombinations(pathway: EligibilityPathway): number {
+  const b1 = pathway.basket1SubjectIds?.length ?? 0;
+  const b2 = pathway.basket2SubjectIds?.length ?? 0;
+  const b3 = pathway.basket3SubjectIds?.length ?? 0;
+  if (b1 === 0 || b2 === 0 || b3 === 0) return 0;
+  return b1 * b2 * b3;
+}
+
 export function evaluatePathway(
   pathway: EligibilityPathway,
   selectedStreamId: string,
@@ -28,12 +123,12 @@ export function evaluatePathway(
   subjectById: Map<string, ALSubject>,
   streamById?: Map<string, string>
 ): PathwayEvaluation {
-  const uniqueSelectedIds = Array.from(new Set(selectedSubjectIds)).slice(0, 3);
-
   const streamAllowed =
     selectedStreamId === 'all' ||
     pathway.streamIds.length === 0 ||
     pathway.streamIds.includes(selectedStreamId);
+
+  const selectedByBasket = groupSelectedByBasket(selectedSubjectIds, subjectById);
 
   if (!streamAllowed) {
     const streamNames = pathway.streamIds
@@ -42,30 +137,143 @@ export function evaluatePathway(
     return {
       pathway,
       status: 'ineligible',
+      basketDetails: SUBJECT_BASKET_IDS.map((basketId) => ({
+        basketId,
+        selectedSubjectId: selectedByBasket[basketId],
+        allowedSubjectIds: getPathwayBasketPool(pathway, basketId),
+        status: 'mismatched',
+      })),
       matchedRequiredIds: [],
-      missingRequiredIds: pathway.requiredSubjectIds,
+      missingRequiredIds: pathway.requiredSubjectIds ?? [],
       matchedElectiveIds: [],
-      remainingElectivesNeeded: pathway.electivePickCount,
-      totalMissingCount: pathway.requiredSubjectIds.length + pathway.electivePickCount + 1,
+      remainingElectivesNeeded: pathway.electivePickCount ?? 0,
+      totalMissingCount: 4,
       summaryText: streamNames
         ? `Requires ${streamNames} stream`
         : 'Requires a different A/L stream',
     };
   }
 
-  const selectedSet = new Set(uniqueSelectedIds);
-  const requiredSet = new Set(pathway.requiredSubjectIds);
+  const formatNames = (ids: string[], sep = ' · ', maxNames = 3) => {
+    const slice = ids.slice(0, maxNames).map((id) => subjectById.get(id)?.name ?? id);
+    return `${slice.join(sep)}${ids.length > maxNames ? '…' : ''}`;
+  };
 
-  const matchedRequiredIds = pathway.requiredSubjectIds.filter((id) => selectedSet.has(id));
-  const missingRequiredIds = pathway.requiredSubjectIds.filter((id) => !selectedSet.has(id));
+  // --- 3-Basket Evaluation Mode ---
+  if (hasBasketPools(pathway)) {
+    const basketDetails: BasketMatchDetail[] = SUBJECT_BASKET_IDS.map((basketId) => {
+      const allowedSubjectIds = getPathwayBasketPool(pathway, basketId);
+      const chosenId = selectedByBasket[basketId];
+      if (!chosenId) {
+        return {
+          basketId,
+          selectedSubjectId: null,
+          allowedSubjectIds,
+          status: 'unselected',
+        };
+      }
+      const isMatch = allowedSubjectIds.includes(chosenId);
+      return {
+        basketId,
+        selectedSubjectId: chosenId,
+        allowedSubjectIds,
+        status: isMatch ? 'matched' : 'mismatched',
+      };
+    });
+
+    const matchedDetails = basketDetails.filter((d) => d.status === 'matched');
+    const unselectedDetails = basketDetails.filter((d) => d.status === 'unselected');
+    const mismatchedDetails = basketDetails.filter((d) => d.status === 'mismatched');
+
+    const selectedCount = 3 - unselectedDetails.length;
+    const totalMissingCount = unselectedDetails.length + mismatchedDetails.length;
+
+    let status: EligibilityStatus = 'ineligible';
+    if (selectedCount === 0) {
+      status = 'in-progress';
+    } else if (totalMissingCount === 0) {
+      status = 'eligible';
+    } else if (selectedCount < 3) {
+      if (mismatchedDetails.length === 0) {
+        status = 'in-progress';
+      } else if (mismatchedDetails.length === 1) {
+        status = 'near-match';
+      } else {
+        status = 'ineligible';
+      }
+    } else {
+      status = totalMissingCount === 1 ? 'near-match' : 'ineligible';
+    }
+
+    const describeBasketRequirement = (detail: BasketMatchDetail) => {
+      const bLabel = getBasketLabel(detail.basketId);
+      if (detail.allowedSubjectIds.length === 0) {
+        return `${bLabel} subject`;
+      }
+      return `${bLabel} (${formatNames(detail.allowedSubjectIds, ' / ', 3)})`;
+    };
+
+    let summaryText = '';
+    if (selectedCount === 0) {
+      summaryText = 'Choose 1 subject from each of the 3 Baskets';
+    } else if (status === 'eligible') {
+      const matchedIds = matchedDetails
+        .map((d) => d.selectedSubjectId)
+        .filter((id): id is string => Boolean(id));
+      summaryText = `Matched via ${matchedIds
+        .map((id) => subjectById.get(id)?.name ?? id)
+        .join(' · ')}`;
+    } else if (status === 'in-progress') {
+      const needed = unselectedDetails.map(describeBasketRequirement);
+      summaryText = `Needs ${needed.join(' + ')}`;
+    } else if (status === 'near-match') {
+      const mismatch = mismatchedDetails[0];
+      const bLabel = getBasketLabel(mismatch.basketId);
+      const allowedNames = formatNames(mismatch.allowedSubjectIds, ' or ', 3);
+      summaryText = allowedNames
+        ? `Swap ${bLabel} subject for ${allowedNames}`
+        : `Swap ${bLabel} subject`;
+    } else {
+      const nonMatched = [...mismatchedDetails, ...unselectedDetails];
+      summaryText = `Missing ${nonMatched.map(describeBasketRequirement).join(' + ')}`;
+    }
+
+    const matchedIds = matchedDetails
+      .map((d) => d.selectedSubjectId)
+      .filter((id): id is string => Boolean(id));
+
+    return {
+      pathway,
+      status,
+      basketDetails,
+      matchedRequiredIds: matchedIds,
+      missingRequiredIds: [...mismatchedDetails, ...unselectedDetails].map(
+        (d) => d.allowedSubjectIds[0] ?? d.basketId
+      ),
+      matchedElectiveIds: [],
+      remainingElectivesNeeded: 0,
+      totalMissingCount,
+      summaryText,
+    };
+  }
+
+  // --- Legacy Required + Elective Fallback (for pre-basket stored courses) ---
+  const uniqueSelectedIds = Array.from(new Set(selectedSubjectIds)).slice(0, 3);
+  const selectedSet = new Set(uniqueSelectedIds);
+  const legacyRequired = pathway.requiredSubjectIds ?? [];
+  const legacyElectives = pathway.electiveSubjectIds ?? [];
+  const legacyElectivePick = pathway.electivePickCount ?? 0;
+  const requiredSet = new Set(legacyRequired);
+
+  const matchedRequiredIds = legacyRequired.filter((id) => selectedSet.has(id));
+  const missingRequiredIds = legacyRequired.filter((id) => !selectedSet.has(id));
 
   let matchedElectiveIds: string[] = [];
-  if (pathway.electivePickCount > 0) {
-    if (pathway.electiveSubjectIds.length === 0) {
-      // Any additional subject not already counted as required satisfies the elective pick
+  if (legacyElectivePick > 0) {
+    if (legacyElectives.length === 0) {
       matchedElectiveIds = uniqueSelectedIds.filter((id) => !requiredSet.has(id));
     } else {
-      matchedElectiveIds = pathway.electiveSubjectIds.filter(
+      matchedElectiveIds = legacyElectives.filter(
         (id) => !requiredSet.has(id) && selectedSet.has(id)
       );
     }
@@ -73,7 +281,7 @@ export function evaluatePathway(
 
   const remainingElectivesNeeded = Math.max(
     0,
-    pathway.electivePickCount - matchedElectiveIds.length
+    legacyElectivePick - matchedElectiveIds.length
   );
   const totalMissingCount = missingRequiredIds.length + remainingElectivesNeeded;
 
@@ -96,17 +304,14 @@ export function evaluatePathway(
     status = totalMissingCount === 1 ? 'near-match' : 'ineligible';
   }
 
-  const formatNames = (ids: string[]) =>
-    ids.map((id) => subjectById.get(id)?.name ?? id).join(' · ');
-
   const describeMissingParts = () => {
     const parts: string[] = [];
     if (missingRequiredIds.length > 0) {
-      parts.push(formatNames(missingRequiredIds));
+      parts.push(missingRequiredIds.map((id) => subjectById.get(id)?.name ?? id).join(' · '));
     }
     if (remainingElectivesNeeded > 0) {
-      if (pathway.electiveSubjectIds.length > 0) {
-        const availableElectives = pathway.electiveSubjectIds.filter(
+      if (legacyElectives.length > 0) {
+        const availableElectives = legacyElectives.filter(
           (id) => !selectedSet.has(id) && !requiredSet.has(id)
         );
         if (availableElectives.length > 0) {
@@ -134,11 +339,11 @@ export function evaluatePathway(
   if (status === 'eligible') {
     const usedIds = [
       ...matchedRequiredIds,
-      ...matchedElectiveIds.slice(0, pathway.electivePickCount),
+      ...matchedElectiveIds.slice(0, legacyElectivePick),
     ];
     summaryText =
       usedIds.length > 0
-        ? `Matched via ${formatNames(usedIds)}`
+        ? `Matched via ${usedIds.map((id) => subjectById.get(id)?.name ?? id).join(' · ')}`
         : pathway.label || 'Matches pathway requirements';
   } else if (status === 'in-progress') {
     const neededParts = describeMissingParts();
@@ -151,17 +356,13 @@ export function evaluatePathway(
       summaryText = `Swap 1 subject for ${
         subjectById.get(missingRequiredIds[0])?.name ?? missingRequiredIds[0]
       }`;
-    } else if (remainingElectivesNeeded === 1) {
-      if (pathway.electiveSubjectIds.length > 0) {
-        const candidates = pathway.electiveSubjectIds
-          .filter((id) => !selectedSet.has(id) && !requiredSet.has(id))
-          .slice(0, 3)
-          .map((id) => subjectById.get(id)?.name ?? id)
-          .join(' or ');
-        summaryText = candidates ? `Needs 1 elective (${candidates})` : '1 subject away';
-      } else {
-        summaryText = '1 subject away';
-      }
+    } else if (remainingElectivesNeeded === 1 && legacyElectives.length > 0) {
+      const candidates = legacyElectives
+        .filter((id) => !selectedSet.has(id) && !requiredSet.has(id))
+        .slice(0, 3)
+        .map((id) => subjectById.get(id)?.name ?? id)
+        .join(' or ');
+      summaryText = candidates ? `Needs 1 elective (${candidates})` : '1 subject away';
     } else {
       summaryText = '1 subject away';
     }
@@ -176,6 +377,12 @@ export function evaluatePathway(
   return {
     pathway,
     status,
+    basketDetails: SUBJECT_BASKET_IDS.map((basketId) => ({
+      basketId,
+      selectedSubjectId: selectedByBasket[basketId],
+      allowedSubjectIds: [],
+      status: selectedByBasket[basketId] ? 'matched' : 'unselected',
+    })),
     matchedRequiredIds,
     missingRequiredIds,
     matchedElectiveIds,
@@ -206,9 +413,9 @@ export function evaluateCourseEligibility(
     const fallbackPathway = course.pathways[0] ?? {
       label: 'Stream Requirement',
       streamIds: course.allowedStreamIds,
-      requiredSubjectIds: [],
-      electiveSubjectIds: [],
-      electivePickCount: 0,
+      basket1SubjectIds: [],
+      basket2SubjectIds: [],
+      basket3SubjectIds: [],
     };
     return {
       course,
@@ -217,10 +424,11 @@ export function evaluateCourseEligibility(
       bestPathway: {
         pathway: fallbackPathway,
         status: 'ineligible',
+        basketDetails: [],
         matchedRequiredIds: [],
-        missingRequiredIds: fallbackPathway.requiredSubjectIds,
+        missingRequiredIds: fallbackPathway.requiredSubjectIds ?? [],
         matchedElectiveIds: [],
-        remainingElectivesNeeded: fallbackPathway.electivePickCount,
+        remainingElectivesNeeded: fallbackPathway.electivePickCount ?? 0,
         totalMissingCount: 3,
         summaryText: allowedStreamNames
           ? `Requires ${allowedStreamNames} stream`
@@ -258,19 +466,44 @@ export function generateValidCombinationsPreview(
   subjectById: Map<string, ALSubject>,
   maxSamples = 8
 ): string[] {
-  const reqNames = pathway.requiredSubjectIds.map((id) => subjectById.get(id)?.name ?? id);
-  if (pathway.electivePickCount === 0) {
+  if (hasBasketPools(pathway)) {
+    const b1 = pathway.basket1SubjectIds ?? [];
+    const b2 = pathway.basket2SubjectIds ?? [];
+    const b3 = pathway.basket3SubjectIds ?? [];
+    if (b1.length === 0 || b2.length === 0 || b3.length === 0) {
+      return [];
+    }
+    const results: string[] = [];
+    for (const id1 of b1) {
+      for (const id2 of b2) {
+        if (id2 === id1) continue;
+        for (const id3 of b3) {
+          if (id3 === id1 || id3 === id2) continue;
+          const names = [id1, id2, id3].map((id) => subjectById.get(id)?.name ?? id);
+          results.push(names.join(' + '));
+          if (results.length >= maxSamples) return results;
+        }
+      }
+    }
+    return results;
+  }
+
+  // Legacy fallback
+  const reqIds = pathway.requiredSubjectIds ?? [];
+  const reqNames = reqIds.map((id) => subjectById.get(id)?.name ?? id);
+  const pickCount = pathway.electivePickCount ?? 0;
+  if (pickCount === 0) {
     return reqNames.length > 0 ? [reqNames.join(' + ')] : [];
   }
 
-  const electivePool = pathway.electiveSubjectIds.filter(
-    (id) => !pathway.requiredSubjectIds.includes(id)
+  const electivePool = (pathway.electiveSubjectIds ?? []).filter(
+    (id) => !reqIds.includes(id)
   );
 
   if (electivePool.length === 0) {
     return [
-      `${reqNames.length > 0 ? reqNames.join(' + ') + ' + ' : ''}Any ${pathway.electivePickCount} subject${
-        pathway.electivePickCount > 1 ? 's' : ''
+      `${reqNames.length > 0 ? reqNames.join(' + ') + ' + ' : ''}Any ${pickCount} subject${
+        pickCount > 1 ? 's' : ''
       }`,
     ];
   }
@@ -279,7 +512,7 @@ export function generateValidCombinationsPreview(
 
   function pickCombos(startIdx: number, chosen: string[]) {
     if (results.length >= maxSamples) return;
-    if (chosen.length === pathway.electivePickCount) {
+    if (chosen.length === pickCount) {
       const names = [...reqNames, ...chosen.map((id) => subjectById.get(id)?.name ?? id)];
       results.push(names.join(' + '));
       return;

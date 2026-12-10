@@ -95,6 +95,42 @@ service cloud.firestore {
         (listVal.size() < 20 || isValidId(listVal[19]));
     }
 
+    function isValidIdList30NonEmpty(listVal) {
+      return listVal is list &&
+        listVal.size() >= 1 &&
+        listVal.size() <= 30 &&
+        isValidId(listVal[0]) &&
+        (listVal.size() < 2 || isValidId(listVal[1])) &&
+        (listVal.size() < 3 || isValidId(listVal[2])) &&
+        (listVal.size() < 4 || isValidId(listVal[3])) &&
+        (listVal.size() < 5 || isValidId(listVal[4])) &&
+        (listVal.size() < 6 || isValidId(listVal[5])) &&
+        (listVal.size() < 7 || isValidId(listVal[6])) &&
+        (listVal.size() < 8 || isValidId(listVal[7])) &&
+        (listVal.size() < 9 || isValidId(listVal[8])) &&
+        (listVal.size() < 10 || isValidId(listVal[9])) &&
+        (listVal.size() < 11 || isValidId(listVal[10])) &&
+        (listVal.size() < 12 || isValidId(listVal[11])) &&
+        (listVal.size() < 13 || isValidId(listVal[12])) &&
+        (listVal.size() < 14 || isValidId(listVal[13])) &&
+        (listVal.size() < 15 || isValidId(listVal[14])) &&
+        (listVal.size() < 16 || isValidId(listVal[15])) &&
+        (listVal.size() < 17 || isValidId(listVal[16])) &&
+        (listVal.size() < 18 || isValidId(listVal[17])) &&
+        (listVal.size() < 19 || isValidId(listVal[18])) &&
+        (listVal.size() < 20 || isValidId(listVal[19])) &&
+        (listVal.size() < 21 || isValidId(listVal[20])) &&
+        (listVal.size() < 22 || isValidId(listVal[21])) &&
+        (listVal.size() < 23 || isValidId(listVal[22])) &&
+        (listVal.size() < 24 || isValidId(listVal[23])) &&
+        (listVal.size() < 25 || isValidId(listVal[24])) &&
+        (listVal.size() < 26 || isValidId(listVal[25])) &&
+        (listVal.size() < 27 || isValidId(listVal[26])) &&
+        (listVal.size() < 28 || isValidId(listVal[27])) &&
+        (listVal.size() < 29 || isValidId(listVal[28])) &&
+        (listVal.size() < 30 || isValidId(listVal[29]));
+    }
+
     function isValidFacultyList25(listVal) {
       return listVal is list &&
         listVal.size() <= 25 &&
@@ -127,21 +163,31 @@ service cloud.firestore {
 
     function isValidPathway(p) {
       return p is map &&
-        p.keys().hasAll(['label', 'streamIds', 'requiredSubjectIds', 'electiveSubjectIds', 'electivePickCount']) &&
-        p.keys().hasOnly(['label', 'streamIds', 'requiredSubjectIds', 'electiveSubjectIds', 'electivePickCount']) &&
+        p.keys().hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
+        p.keys().hasOnly([
+          'label',
+          'streamIds',
+          'basket1SubjectIds',
+          'basket2SubjectIds',
+          'basket3SubjectIds',
+          'requiredSubjectIds',
+          'electiveSubjectIds',
+          'electivePickCount'
+        ]) &&
         isValidString(p.label, 1, 140) &&
         isValidIdList10(p.streamIds) &&
-        isValidIdList3(p.requiredSubjectIds) &&
-        isValidIdList20(p.electiveSubjectIds) &&
-        p.electivePickCount is number &&
-        p.electivePickCount >= 0 &&
-        p.electivePickCount <= 3;
+        isValidIdList30NonEmpty(p.basket1SubjectIds) &&
+        isValidIdList30NonEmpty(p.basket2SubjectIds) &&
+        isValidIdList30NonEmpty(p.basket3SubjectIds) &&
+        (!('requiredSubjectIds' in p) || isValidIdList3(p.requiredSubjectIds)) &&
+        (!('electiveSubjectIds' in p) || isValidIdList20(p.electiveSubjectIds)) &&
+        (!('electivePickCount' in p) || (p.electivePickCount is number && p.electivePickCount >= 0 && p.electivePickCount <= 3));
     }
 
     function isValidPathwayList(pathways) {
       return pathways is list &&
         pathways.size() >= 1 &&
-        pathways.size() <= 12 &&
+        pathways.size() <= 8 &&
         isValidPathway(pathways[0]) &&
         (pathways.size() < 2 || isValidPathway(pathways[1])) &&
         (pathways.size() < 3 || isValidPathway(pathways[2])) &&
@@ -149,11 +195,7 @@ service cloud.firestore {
         (pathways.size() < 5 || isValidPathway(pathways[4])) &&
         (pathways.size() < 6 || isValidPathway(pathways[5])) &&
         (pathways.size() < 7 || isValidPathway(pathways[6])) &&
-        (pathways.size() < 8 || isValidPathway(pathways[7])) &&
-        (pathways.size() < 9 || isValidPathway(pathways[8])) &&
-        (pathways.size() < 10 || isValidPathway(pathways[9])) &&
-        (pathways.size() < 11 || isValidPathway(pathways[10])) &&
-        (pathways.size() < 12 || isValidPathway(pathways[11]));
+        (pathways.size() < 8 || isValidPathway(pathways[7]));
     }
 
     // --- Entity Validation Blueprints ---
@@ -172,11 +214,12 @@ service cloud.firestore {
     }
 
     function isValidSubject(data) {
-      return data.keys().hasAll(['id', 'name', 'code', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'code', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['id', 'name', 'code', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'code', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidString(data.name, 1, 100) &&
         isValidString(data.code, 1, 20) &&
+        data.basket in ['basket-1', 'basket-2', 'basket-3'] &&
         isValidIdList10(data.streamIds) &&
         data.isCommon is bool &&
         data.isPublished is bool &&
@@ -271,7 +314,7 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'streamIds', 'isCommon', 'isPublished', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'basket', 'streamIds', 'isCommon', 'isPublished', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(subjectId);
     }
 

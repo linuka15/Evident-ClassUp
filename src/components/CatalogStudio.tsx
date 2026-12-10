@@ -5,8 +5,10 @@ import {
   Download,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import { SRI_LANKA_STARTER_TEMPLATE } from '../data/starterTemplate';
@@ -21,15 +23,25 @@ import {
   saveSubject,
   saveUniversity,
 } from '../lib/catalogService';
-import { generateValidCombinationsPreview, slugifyId } from '../lib/eligibility';
+import {
+  countTotalBasketCombinations,
+  generateValidCombinationsPreview,
+  getPathwayBasketPool,
+  hydratePathwayToBaskets,
+  slugifyId,
+} from '../lib/eligibility';
 import {
   AcademicStream,
   ALSubject,
   CatalogData,
   DegreeCourse,
   EligibilityPathway,
+  FIELD_LIMITS,
+  getBasketLabel,
   ID_PATTERN,
   StudioStep,
+  SUBJECT_BASKETS,
+  SubjectBasketId,
   UNIVERSITY_TYPES,
   University,
   UniversityType,
@@ -73,9 +85,15 @@ export function CatalogStudio() {
   const [subjectIdInput, setSubjectIdInput] = useState('');
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
+  const [subjectBasket, setSubjectBasket] = useState<SubjectBasketId>('basket-1');
   const [subjectStreamIds, setSubjectStreamIds] = useState<string[]>([]);
   const [subjectCommon, setSubjectCommon] = useState(false);
   const [subjectPublished, setSubjectPublished] = useState(true);
+  const [adminSubjectSearch, setAdminSubjectSearch] = useState('');
+  const [adminSubjectBasketFilter, setAdminSubjectBasketFilter] = useState<
+    SubjectBasketId | 'all'
+  >('all');
+  const [adminSubjectSuggestionsOpen, setAdminSubjectSuggestionsOpen] = useState(false);
 
   // --- Step 3: University form state ---
   const [editingUniId, setEditingUniId] = useState<string | null>(null);
@@ -102,13 +120,16 @@ export function CatalogStudio() {
   const [courseMedium, setCourseMedium] = useState('English');
   const [courseOverview, setCourseOverview] = useState('');
   const [coursePublished, setCoursePublished] = useState(true);
+  const [pathwaySubjectSearch, setPathwaySubjectSearch] = useState('');
+  const [adminCourseSearch, setAdminCourseSearch] = useState('');
+  const [adminCourseSuggestionsOpen, setAdminCourseSuggestionsOpen] = useState(false);
   const [coursePathways, setCoursePathways] = useState<EligibilityPathway[]>([
     {
-      label: 'Primary 3-Subject Pathway',
+      label: 'Primary 3-Basket Pathway',
       streamIds: [],
-      requiredSubjectIds: [],
-      electiveSubjectIds: [],
-      electivePickCount: 0,
+      basket1SubjectIds: [],
+      basket2SubjectIds: [],
+      basket3SubjectIds: [],
     },
   ]);
 
@@ -132,6 +153,65 @@ export function CatalogStudio() {
     () => catalog.universities.find((u) => u.id === courseUniId),
     [catalog.universities, courseUniId]
   );
+
+  const subjectsByBasket = useMemo(() => {
+    const grouped: Record<SubjectBasketId, ALSubject[]> = {
+      'basket-1': [],
+      'basket-2': [],
+      'basket-3': [],
+    };
+    for (const sub of catalog.subjects) {
+      grouped[sub.basket].push(sub);
+    }
+    return grouped;
+  }, [catalog.subjects]);
+
+  const filteredAdminSubjects = useMemo(() => {
+    const q = adminSubjectSearch.trim().toLowerCase();
+    return catalog.subjects.filter((sub) => {
+      const matchesBasket =
+        adminSubjectBasketFilter === 'all' || sub.basket === adminSubjectBasketFilter;
+      const matchesQuery =
+        !q ||
+        sub.name.toLowerCase().includes(q) ||
+        sub.code.toLowerCase().includes(q) ||
+        sub.id.toLowerCase().includes(q);
+      return matchesBasket && matchesQuery;
+    });
+  }, [catalog.subjects, adminSubjectBasketFilter, adminSubjectSearch]);
+
+  const adminSubjectSuggestions = useMemo(() => {
+    const q = adminSubjectSearch.trim().toLowerCase();
+    if (!q) return [];
+    return catalog.subjects
+      .filter(
+        (sub) =>
+          sub.name.toLowerCase().includes(q) || sub.code.toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  }, [catalog.subjects, adminSubjectSearch]);
+
+  const filteredAdminCourses = useMemo(() => {
+    const q = adminCourseSearch.trim().toLowerCase();
+    if (!q) return catalog.courses;
+    return catalog.courses.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.courseCode.toLowerCase().includes(q) ||
+        c.universityId.toLowerCase().includes(q)
+    );
+  }, [catalog.courses, adminCourseSearch]);
+
+  const adminCourseSuggestions = useMemo(() => {
+    const q = adminCourseSearch.trim().toLowerCase();
+    if (!q) return [];
+    return catalog.courses
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) || c.courseCode.toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  }, [catalog.courses, adminCourseSearch]);
 
   const showSuccess = (text: string) => setNotice({ type: 'success', text });
   const showError = (err: unknown) => {
@@ -220,6 +300,7 @@ export function CatalogStudio() {
     setSubjectIdInput('');
     setSubjectName('');
     setSubjectCode('');
+    setSubjectBasket('basket-1');
     setSubjectStreamIds([]);
     setSubjectCommon(false);
     setSubjectPublished(true);
@@ -237,6 +318,7 @@ export function CatalogStudio() {
           id,
           name: subjectName,
           code: subjectCode,
+          basket: subjectBasket,
           streamIds: subjectStreamIds,
           isCommon: subjectCommon,
           isPublished: subjectPublished,
@@ -259,6 +341,7 @@ export function CatalogStudio() {
     setSubjectIdInput(sub.id);
     setSubjectName(sub.name);
     setSubjectCode(sub.code);
+    setSubjectBasket(sub.basket);
     setSubjectStreamIds(sub.streamIds);
     setSubjectCommon(sub.isCommon);
     setSubjectPublished(sub.isPublished);
@@ -375,13 +458,14 @@ export function CatalogStudio() {
     setCourseMedium('English');
     setCourseOverview('');
     setCoursePublished(true);
+    setPathwaySubjectSearch('');
     setCoursePathways([
       {
-        label: 'Primary 3-Subject Pathway',
+        label: 'Primary 3-Basket Pathway',
         streamIds: [],
-        requiredSubjectIds: [],
-        electiveSubjectIds: [],
-        electivePickCount: 0,
+        basket1SubjectIds: [],
+        basket2SubjectIds: [],
+        basket3SubjectIds: [],
       },
     ]);
   };
@@ -392,40 +476,50 @@ export function CatalogStudio() {
     );
   };
 
-  const togglePathwayRequiredSubject = (pathwayIdx: number, subjectId: string) => {
+  const togglePathwayBasketSubject = (
+    pathwayIdx: number,
+    basketId: SubjectBasketId,
+    subjectId: string
+  ) => {
+    const key =
+      basketId === 'basket-1'
+        ? 'basket1SubjectIds'
+        : basketId === 'basket-2'
+        ? 'basket2SubjectIds'
+        : 'basket3SubjectIds';
+
     setCoursePathways((prev) =>
       prev.map((p, i) => {
         if (i !== pathwayIdx) return p;
-        const exists = p.requiredSubjectIds.includes(subjectId);
-        if (exists) {
-          return {
-            ...p,
-            requiredSubjectIds: p.requiredSubjectIds.filter((id) => id !== subjectId),
-          };
+        const current = p[key] ?? [];
+        const exists = current.includes(subjectId);
+        if (!exists && current.length >= FIELD_LIMITS.pathwayBasketMax) {
+          return p;
         }
-        if (p.requiredSubjectIds.length >= 3) return p;
         return {
           ...p,
-          requiredSubjectIds: [...p.requiredSubjectIds, subjectId],
-          electiveSubjectIds: p.electiveSubjectIds.filter((id) => id !== subjectId),
+          [key]: exists
+            ? current.filter((id) => id !== subjectId)
+            : [...current, subjectId],
         };
       })
     );
   };
 
-  const togglePathwayElectiveSubject = (pathwayIdx: number, subjectId: string) => {
-    setCoursePathways((prev) =>
-      prev.map((p, i) => {
-        if (i !== pathwayIdx) return p;
-        const exists = p.electiveSubjectIds.includes(subjectId);
-        return {
-          ...p,
-          electiveSubjectIds: exists
-            ? p.electiveSubjectIds.filter((id) => id !== subjectId)
-            : [...p.electiveSubjectIds, subjectId],
-        };
-      })
-    );
+  const setPathwayBasketList = (
+    pathwayIdx: number,
+    basketId: SubjectBasketId,
+    ids: string[]
+  ) => {
+    const key =
+      basketId === 'basket-1'
+        ? 'basket1SubjectIds'
+        : basketId === 'basket-2'
+        ? 'basket2SubjectIds'
+        : 'basket3SubjectIds';
+    updatePathway(pathwayIdx, {
+      [key]: ids.slice(0, FIELD_LIMITS.pathwayBasketMax),
+    });
   };
 
   const handleSaveCourse = async (e: React.FormEvent) => {
@@ -438,6 +532,19 @@ export function CatalogStudio() {
       if (!targetUniId) {
         throw new Error('Please add a University in Step 03 before adding a Degree Course.');
       }
+      for (let i = 0; i < coursePathways.length; i++) {
+        const p = coursePathways[i];
+        if (
+          p.basket1SubjectIds.length === 0 ||
+          p.basket2SubjectIds.length === 0 ||
+          p.basket3SubjectIds.length === 0
+        ) {
+          throw new Error(
+            `Pathway ${i + 1} must select at least one subject from Basket 1, Basket 2, and Basket 3.`
+          );
+        }
+      }
+
       const id =
         editingCourseId ??
         (courseIdInput.trim() || slugifyId(`${targetUniId}-${courseName}`));
@@ -487,16 +594,17 @@ export function CatalogStudio() {
     setCourseMedium(course.medium ?? 'English');
     setCourseOverview(course.overview ?? '');
     setCoursePublished(course.isPublished);
+    setPathwaySubjectSearch('');
     setCoursePathways(
       course.pathways.length > 0
-        ? course.pathways
+        ? course.pathways.map((p) => hydratePathwayToBaskets(p, subjectById))
         : [
             {
-              label: 'Primary 3-Subject Pathway',
+              label: 'Primary 3-Basket Pathway',
               streamIds: [],
-              requiredSubjectIds: [],
-              electiveSubjectIds: [],
-              electivePickCount: 0,
+              basket1SubjectIds: [],
+              basket2SubjectIds: [],
+              basket3SubjectIds: [],
             },
           ]
     );
@@ -529,10 +637,11 @@ export function CatalogStudio() {
         sortOrder,
         isPublished,
       })),
-      subjects: catalog.subjects.map(({ id, name, code, streamIds, isCommon, isPublished }) => ({
+      subjects: catalog.subjects.map(({ id, name, code, basket, streamIds, isCommon, isPublished }) => ({
         id,
         name,
         code,
+        basket,
         streamIds,
         isCommon,
         isPublished,
@@ -571,7 +680,7 @@ export function CatalogStudio() {
           universityId,
           facultyName: facultyName ?? '',
           allowedStreamIds,
-          pathways,
+          pathways: pathways.map((p) => hydratePathwayToBaskets(p, subjectById)),
           ...(durationYears ? { durationYears } : {}),
           medium: medium ?? '',
           overview: overview ?? '',
@@ -579,7 +688,7 @@ export function CatalogStudio() {
         })
       ),
     };
-  }, [catalog]);
+  }, [catalog, subjectById]);
 
   const parsedJsonPreview = useMemo(() => {
     if (!jsonInput.trim()) return null;
@@ -630,7 +739,7 @@ export function CatalogStudio() {
       if (!parsedJsonPreview?.valid || !parsedJsonPreview.data) {
         throw new Error(parsedJsonPreview?.error || 'Provide valid JSON before importing.');
       }
-      const res = await importCatalogBundle(parsedJsonPreview.data, uid);
+      const res = await importCatalogBundle(parsedJsonPreview.data, uid, catalog.subjects);
       await refreshCatalog();
       showSuccess(
         `Imported ${res.streams} streams, ${res.subjects} subjects, ${res.universities} universities, and ${res.courses} courses.`
@@ -1016,6 +1125,35 @@ export function CatalogStudio() {
               )}
             </div>
 
+            {/* Single-choice Mutually Exclusive Basket Selector */}
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Assigned Basket * (One Basket Only)
+              </label>
+              <p className="text-[11px] text-[#78716C] mb-2">
+                Each subject must belong to exactly one Basket out of the 3 Baskets.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {SUBJECT_BASKETS.map((b) => {
+                  const selected = subjectBasket === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setSubjectBasket(b.id)}
+                      className={`px-3 py-2 text-xs font-medium rounded-lg border text-center cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                          : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-medium text-[#57534E] mb-2">
                 Belongs to Streams
@@ -1084,33 +1222,120 @@ export function CatalogStudio() {
           </form>
 
           <div className="lg:col-span-7 bg-white border border-[#EBE6DF] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EBE6DF] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
-                Configured Subjects ({catalog.subjects.length})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setActiveStep('universities')}
-                className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
-              >
-                Next: Universities →
-              </button>
+            <div className="px-6 py-4 border-b border-[#EBE6DF] space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[#1C1917]">
+                  Configured Subjects ({filteredAdminSubjects.length} / {catalog.subjects.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep('universities')}
+                  className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
+                >
+                  Next: Universities →
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={adminSubjectSearch}
+                    onFocus={() => setAdminSubjectSuggestionsOpen(true)}
+                    onBlur={() =>
+                      setTimeout(() => setAdminSubjectSuggestionsOpen(false), 150)
+                    }
+                    onChange={(e) => {
+                      setAdminSubjectSearch(e.target.value);
+                      setAdminSubjectSuggestionsOpen(true);
+                    }}
+                    placeholder="Type subject name for suggestions…"
+                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  />
+                  {adminSubjectSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminSubjectSearch('')}
+                      aria-label="Clear subject filter"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+
+                  {adminSubjectSuggestionsOpen && adminSubjectSuggestions.length > 0 && (
+                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-[#D6CEBE] rounded-lg shadow-lg max-h-48 overflow-y-auto divide-y divide-[#EBE6DF]">
+                      {adminSubjectSuggestions.map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            editSubject(sub);
+                            setAdminSubjectSearch(sub.name);
+                            setAdminSubjectSuggestionsOpen(false);
+                          }}
+                          className="w-full px-3 py-2 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between cursor-pointer"
+                        >
+                          <span className="font-medium text-[#1C1917]">{sub.name}</span>
+                          <span className="text-[#57534E] font-mono-tabular">
+                            {sub.code} · {getBasketLabel(sub.basket)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAdminSubjectBasketFilter('all')}
+                    className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                      adminSubjectBasketFilter === 'all'
+                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                        : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF]'
+                    }`}
+                  >
+                    All
+                  </button>
+                  {SUBJECT_BASKETS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setAdminSubjectBasketFilter(b.id)}
+                      className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                        adminSubjectBasketFilter === b.id
+                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                          : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF]'
+                      }`}
+                    >
+                      {b.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             <div className="divide-y divide-[#EBE6DF] max-h-[600px] overflow-y-auto">
-              {catalog.subjects.length === 0 ? (
+              {filteredAdminSubjects.length === 0 ? (
                 <p className="p-8 text-sm text-[#57534E] text-center">
-                  No A/L subjects added yet.
+                  No A/L subjects match this filter.
                 </p>
               ) : (
-                catalog.subjects.map((sub) => (
+                filteredAdminSubjects.map((sub) => (
                   <div
                     key={sub.id}
                     className="px-6 py-3.5 flex items-center justify-between gap-4"
                   >
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-[#57534E]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
                         <span className="font-mono-tabular font-medium text-[#1C1917]">
                           {sub.code}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-[#1E3A8A]">
+                          {getBasketLabel(sub.basket)}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tabular">{sub.id}</span>
@@ -1524,15 +1749,15 @@ export function CatalogStudio() {
               </div>
             </div>
 
-            {/* Multi-Pathway Subject Rule Builder */}
+            {/* Multi-Pathway 3-Basket Subject Rule Builder */}
             <div className="border-t border-[#EBE6DF] pt-5 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-[#1C1917]">
-                    3-Subject Eligibility Pathways
+                    3-Basket Eligibility Pathways
                   </h3>
                   <p className="text-xs text-[#57534E]">
-                    Define one or more valid 3-subject rules that qualify a student for this degree.
+                    Assign subjects from all 3 Baskets (any number of subjects per Basket).
                   </p>
                 </div>
                 <button
@@ -1543,9 +1768,9 @@ export function CatalogStudio() {
                       {
                         label: `Pathway ${prev.length + 1}`,
                         streamIds: courseStreamIds,
-                        requiredSubjectIds: [],
-                        electiveSubjectIds: [],
-                        electivePickCount: 0,
+                        basket1SubjectIds: [],
+                        basket2SubjectIds: [],
+                        basket3SubjectIds: [],
                       },
                     ])
                   }
@@ -1556,8 +1781,33 @@ export function CatalogStudio() {
                 </button>
               </div>
 
+              {/* Quick filter across all 3 basket pickers */}
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={pathwaySubjectSearch}
+                  onChange={(e) => setPathwaySubjectSearch(e.target.value)}
+                  placeholder="Type subject name or code to filter subjects inside all 3 Baskets…"
+                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                />
+                {pathwaySubjectSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setPathwaySubjectSearch('')}
+                    aria-label="Clear pathway subject filter"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
               {coursePathways.map((pathway, pIdx) => {
                 const combos = generateValidCombinationsPreview(pathway, subjectById, 6);
+                const totalCombos = countTotalBasketCombinations(pathway);
+                const subFilter = pathwaySubjectSearch.trim().toLowerCase();
+
                 return (
                   <div
                     key={pIdx}
@@ -1586,94 +1836,107 @@ export function CatalogStudio() {
                       )}
                     </div>
 
-                    <div>
-                      <p className="text-xs font-medium text-[#57534E] mb-1.5">
-                        Required Core Subjects ({pathway.requiredSubjectIds.length} / 3 max)
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-                        {catalog.subjects.map((sub) => {
-                          const selected = pathway.requiredSubjectIds.includes(sub.id);
-                          return (
-                            <button
-                              key={sub.id}
-                              type="button"
-                              onClick={() => togglePathwayRequiredSubject(pIdx, sub.id)}
-                              className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
-                                selected
-                                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                  : 'bg-white text-[#1C1917] border-[#EBE6DF]'
-                              }`}
-                            >
-                              {sub.name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    {/* 3 Basket Subject Pickers */}
+                    <div className="space-y-3">
+                      {SUBJECT_BASKETS.map((b) => {
+                        const poolIds = getPathwayBasketPool(pathway, b.id);
+                        const basketSubjects = subjectsByBasket[b.id].filter(
+                          (s) =>
+                            !subFilter ||
+                            s.name.toLowerCase().includes(subFilter) ||
+                            s.code.toLowerCase().includes(subFilter)
+                        );
+                        const isEmpty = poolIds.length === 0;
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
-                      <div>
-                        <label className="block text-xs font-medium text-[#57534E] mb-1">
-                          Additional Electives Needed
-                        </label>
-                        <select
-                          value={pathway.electivePickCount}
-                          onChange={(e) =>
-                            updatePathway(pIdx, {
-                              electivePickCount: Number(e.target.value),
-                            })
-                          }
-                          className="w-full px-3 py-1.5 text-sm bg-white border border-[#EBE6DF] rounded-lg"
-                        >
-                          <option value={0}>0 (Core subjects only)</option>
-                          <option value={1}>Pick 1 elective</option>
-                          <option value={2}>Pick 2 electives</option>
-                          <option value={3}>Pick 3 electives</option>
-                        </select>
-                      </div>
-
-                      {pathway.electivePickCount > 0 && (
-                        <div className="sm:col-span-2">
-                          <p className="text-xs font-medium text-[#57534E] mb-1.5">
-                            Allowed Elective Pool (leave empty for any subject)
-                          </p>
-                          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                            {catalog.subjects
-                              .filter((s) => !pathway.requiredSubjectIds.includes(s.id))
-                              .map((sub) => {
-                                const selected = pathway.electiveSubjectIds.includes(
-                                  sub.id
-                                );
-                                return (
+                        return (
+                          <div
+                            key={b.id}
+                            className={`bg-white border rounded-lg p-3 space-y-2 ${
+                              isEmpty ? 'border-[#FDE68A]' : 'border-[#EBE6DF]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs">
+                                <span className="font-semibold text-[#1C1917]">
+                                  {b.label} Subjects
+                                </span>{' '}
+                                <span
+                                  className={`font-mono-tabular ${
+                                    isEmpty ? 'text-[#B45309]' : 'text-[#14532D]'
+                                  }`}
+                                >
+                                  ({poolIds.length} selected · Required ≥ 1)
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPathwayBasketList(
+                                      pIdx,
+                                      b.id,
+                                      subjectsByBasket[b.id].map((s) => s.id)
+                                    )
+                                  }
+                                  className="text-[#1E3A8A] hover:underline cursor-pointer"
+                                >
+                                  Select All
+                                </button>
+                                {poolIds.length > 0 && (
                                   <button
-                                    key={sub.id}
                                     type="button"
-                                    onClick={() =>
-                                      togglePathwayElectiveSubject(pIdx, sub.id)
-                                    }
-                                    className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
-                                      selected
-                                        ? 'bg-[#14532D] text-white border-[#14532D]'
-                                        : 'bg-white text-[#1C1917] border-[#EBE6DF]'
-                                    }`}
+                                    onClick={() => setPathwayBasketList(pIdx, b.id, [])}
+                                    className="text-[#57534E] hover:underline cursor-pointer"
                                   >
-                                    {sub.name}
+                                    Clear
                                   </button>
-                                );
-                              })}
+                                )}
+                              </div>
+                            </div>
+
+                            {basketSubjects.length === 0 ? (
+                              <p className="text-xs text-[#78716C] py-1">
+                                {subjectsByBasket[b.id].length === 0
+                                  ? `No subjects assigned to ${b.label} yet. Assign subjects in Step 02.`
+                                  : `No ${b.label} subjects match "${pathwaySubjectSearch}".`}
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                                {basketSubjects.map((sub) => {
+                                  const selected = poolIds.includes(sub.id);
+                                  return (
+                                    <button
+                                      key={sub.id}
+                                      type="button"
+                                      onClick={() =>
+                                        togglePathwayBasketSubject(pIdx, b.id, sub.id)
+                                      }
+                                      className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
+                                        selected
+                                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                          : 'bg-[#FBF9F5] text-[#1C1917] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                                      }`}
+                                    >
+                                      {sub.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })}
                     </div>
 
                     {/* Live Combination Preview */}
                     <div className="pt-2 border-t border-[#EBE6DF] text-xs text-[#57534E]">
                       <span className="font-medium text-[#1C1917]">
-                        Live Combination Preview:{' '}
+                        Live Combination Preview
+                        {totalCombos > 0 ? ` (${totalCombos} valid combinations)` : ''}:{' '}
                       </span>
                       {combos.length > 0
                         ? combos.join('  |  ')
-                        : 'Select required or elective subjects above to preview.'}
+                        : 'Select at least 1 subject from each of Basket 1, Basket 2, and Basket 3 above.'}
                     </div>
                   </div>
                 );
@@ -1749,25 +2012,83 @@ export function CatalogStudio() {
           </form>
 
           <div className="lg:col-span-5 bg-white border border-[#EBE6DF] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EBE6DF] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
-                Degree Courses ({catalog.courses.length})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setActiveStep('import')}
-                className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
-              >
-                Bulk Import →
-              </button>
+            <div className="px-6 py-4 border-b border-[#EBE6DF] space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[#1C1917]">
+                  Degree Courses ({filteredAdminCourses.length} / {catalog.courses.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep('import')}
+                  className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
+                >
+                  Bulk Import →
+                </button>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={adminCourseSearch}
+                  onFocus={() => setAdminCourseSuggestionsOpen(true)}
+                  onBlur={() =>
+                    setTimeout(() => setAdminCourseSuggestionsOpen(false), 150)
+                  }
+                  onChange={(e) => {
+                    setAdminCourseSearch(e.target.value);
+                    setAdminCourseSuggestionsOpen(true);
+                  }}
+                  placeholder="Type course name or code for suggestions…"
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                />
+                {adminCourseSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminCourseSearch('')}
+                    aria-label="Clear course search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+
+                {adminCourseSuggestionsOpen && adminCourseSuggestions.length > 0 && (
+                  <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-[#D6CEBE] rounded-lg shadow-lg max-h-48 overflow-y-auto divide-y divide-[#EBE6DF]">
+                    {adminCourseSuggestions.map((course) => {
+                      const uni = universityById.get(course.universityId);
+                      return (
+                        <button
+                          key={course.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            editCourse(course);
+                            setAdminCourseSearch(course.name);
+                            setAdminCourseSuggestionsOpen(false);
+                          }}
+                          className="w-full px-3 py-2 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="font-medium text-[#1C1917] truncate">
+                            {course.name}
+                          </span>
+                          <span className="text-[#57534E] font-mono-tabular shrink-0">
+                            {uni?.shortCode ?? course.universityId} · {course.courseCode}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
             <div className="divide-y divide-[#EBE6DF] max-h-[700px] overflow-y-auto">
-              {catalog.courses.length === 0 ? (
+              {filteredAdminCourses.length === 0 ? (
                 <p className="p-8 text-sm text-[#57534E] text-center">
-                  No degree courses added yet.
+                  No degree courses match this search.
                 </p>
               ) : (
-                catalog.courses.map((course) => {
+                filteredAdminCourses.map((course) => {
                   const uni = universityById.get(course.universityId);
                   return (
                     <div

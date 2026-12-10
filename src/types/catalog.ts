@@ -1,5 +1,95 @@
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
+export type SubjectBasketId = 'basket-1' | 'basket-2' | 'basket-3';
+
+export interface SubjectBasketMeta {
+  id: SubjectBasketId;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const SUBJECT_BASKETS: SubjectBasketMeta[] = [
+  {
+    id: 'basket-1',
+    label: 'Basket 1',
+    shortLabel: 'B1',
+    description: 'Primary / Core Disciplinary Subjects',
+  },
+  {
+    id: 'basket-2',
+    label: 'Basket 2',
+    shortLabel: 'B2',
+    description: 'Complementary / Physical & Applied Subjects',
+  },
+  {
+    id: 'basket-3',
+    label: 'Basket 3',
+    shortLabel: 'B3',
+    description: 'Elective / Analytical & Extension Subjects',
+  },
+];
+
+export const SUBJECT_BASKET_IDS: SubjectBasketId[] = ['basket-1', 'basket-2', 'basket-3'];
+
+export function isSubjectBasketId(val: unknown): val is SubjectBasketId {
+  return val === 'basket-1' || val === 'basket-2' || val === 'basket-3';
+}
+
+export function getBasketLabel(basketId: SubjectBasketId): string {
+  return SUBJECT_BASKETS.find((b) => b.id === basketId)?.label ?? 'Basket 1';
+}
+
+const DEFAULT_BASKET_MAP: Record<string, SubjectBasketId> = {
+  // Basket 1
+  'combined-mathematics': 'basket-1',
+  'higher-mathematics': 'basket-1',
+  biology: 'basket-1',
+  accounting: 'basket-1',
+  'engineering-technology': 'basket-1',
+  'biosystems-technology': 'basket-1',
+  sinhala: 'basket-1',
+  tamil: 'basket-1',
+  english: 'basket-1',
+  // Basket 2
+  physics: 'basket-2',
+  'business-studies': 'basket-2',
+  'science-for-technology': 'basket-2',
+  geography: 'basket-2',
+  history: 'basket-2',
+  'logic-and-scientific-method': 'basket-2',
+  'political-science': 'basket-2',
+  // Basket 3
+  chemistry: 'basket-3',
+  ict: 'basket-3',
+  economics: 'basket-3',
+  'agricultural-science': 'basket-3',
+  'business-statistics': 'basket-3',
+  'home-economics': 'basket-3',
+  'communication-and-media-studies': 'basket-3',
+};
+
+export function inferDefaultBasket(subject: {
+  id?: string;
+  code?: string;
+  name?: string;
+}): SubjectBasketId {
+  const cleanId = (subject.id ?? '').trim().toLowerCase();
+  if (cleanId && DEFAULT_BASKET_MAP[cleanId]) {
+    return DEFAULT_BASKET_MAP[cleanId];
+  }
+  const cleanName = (subject.name ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  if (cleanName && DEFAULT_BASKET_MAP[cleanName]) {
+    return DEFAULT_BASKET_MAP[cleanName];
+  }
+  const seed = cleanId || cleanName || (subject.code ?? 'sub');
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash + seed.charCodeAt(i)) % 3;
+  }
+  return SUBJECT_BASKET_IDS[hash] ?? 'basket-1';
+}
+
 export const FIELD_LIMITS = {
   idMax: 64,
   streamNameMax: 100,
@@ -19,8 +109,9 @@ export const FIELD_LIMITS = {
   courseCodeMax: 30,
   facultyNameMax: 120,
   courseStreamsMax: 10,
-  coursePathwaysMax: 12,
+  coursePathwaysMax: 8,
   pathwayLabelMax: 140,
+  pathwayBasketMax: 30,
   pathwayRequiredMax: 3,
   pathwayElectiveMax: 20,
   mediumMax: 60,
@@ -58,6 +149,7 @@ export interface ALSubject {
   id: string;
   name: string;
   code: string;
+  basket: SubjectBasketId;
   streamIds: string[];
   isCommon: boolean;
   isPublished: boolean;
@@ -85,9 +177,12 @@ export interface University {
 export interface EligibilityPathway {
   label: string;
   streamIds: string[];
-  requiredSubjectIds: string[];
-  electiveSubjectIds: string[];
-  electivePickCount: number;
+  basket1SubjectIds: string[];
+  basket2SubjectIds: string[];
+  basket3SubjectIds: string[];
+  requiredSubjectIds?: string[];
+  electiveSubjectIds?: string[];
+  electivePickCount?: number;
 }
 
 export interface DegreeCourse {
@@ -116,9 +211,17 @@ export interface CatalogData {
 
 export type EligibilityStatus = 'eligible' | 'in-progress' | 'near-match' | 'ineligible';
 
+export interface BasketMatchDetail {
+  basketId: SubjectBasketId;
+  selectedSubjectId: string | null;
+  allowedSubjectIds: string[];
+  status: 'matched' | 'unselected' | 'mismatched';
+}
+
 export interface PathwayEvaluation {
   pathway: EligibilityPathway;
   status: EligibilityStatus;
+  basketDetails: BasketMatchDetail[];
   matchedRequiredIds: string[];
   missingRequiredIds: string[];
   matchedElectiveIds: string[];

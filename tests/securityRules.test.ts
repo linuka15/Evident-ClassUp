@@ -13,8 +13,15 @@ describe('Firestore Security Rules & Project Audit', () => {
     assert.match(rules, /allow update: if false;/);
   });
 
-  it('validates all 12 pathways in isValidPathwayList, not only index 0', () => {
-    for (let i = 0; i < 12; i++) {
+  it('enforces single mutually exclusive basket on subjects and all 3 baskets on pathways', () => {
+    assert.match(rules, /data\.basket in \['basket-1', 'basket-2', 'basket-3'\]/);
+    assert.match(rules, /isValidIdList30NonEmpty\(p\.basket1SubjectIds\)/);
+    assert.match(rules, /isValidIdList30NonEmpty\(p\.basket2SubjectIds\)/);
+    assert.match(rules, /isValidIdList30NonEmpty\(p\.basket3SubjectIds\)/);
+  });
+
+  it('validates all 8 pathways in isValidPathwayList, not only index 0', () => {
+    for (let i = 0; i < 8; i++) {
       assert.ok(
         rules.includes(`isValidPathway(pathways[${i}])`),
         `Expected pathways[${i}] to be validated in firestore.rules`
@@ -22,15 +29,9 @@ describe('Firestore Security Rules & Project Audit', () => {
     }
   });
 
-  it('validates every item in bounded string lists (3, 10, 20, and 25 items)', () => {
-    for (let i = 0; i < 3; i++) {
-      assert.ok(rules.includes(`isValidId(listVal[${i}])`), `Missing index ${i} in isValidIdList3`);
-    }
-    for (let i = 0; i < 10; i++) {
-      assert.ok(rules.includes(`isValidId(listVal[${i}])`), `Missing index ${i} in isValidIdList10`);
-    }
-    for (let i = 0; i < 20; i++) {
-      assert.ok(rules.includes(`isValidId(listVal[${i}])`), `Missing index ${i} in isValidIdList20`);
+  it('validates every item in bounded string lists (3, 10, 20, 25, and 30 items)', () => {
+    for (let i = 0; i < 30; i++) {
+      assert.ok(rules.includes(`isValidId(listVal[${i}])`), `Missing index ${i} in bounded ID list`);
     }
     for (let i = 0; i < 25; i++) {
       assert.ok(

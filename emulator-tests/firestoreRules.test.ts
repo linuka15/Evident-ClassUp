@@ -43,9 +43,9 @@ function buildValidCourse(id: string, universityId: string, createdBy: string, i
       {
         label: 'Physical Science Core',
         streamIds: ['physical-science'],
-        requiredSubjectIds: ['combined-mathematics', 'physics', 'chemistry'],
-        electiveSubjectIds: [] as string[],
-        electivePickCount: 0,
+        basket1SubjectIds: ['combined-mathematics', 'higher-mathematics'],
+        basket2SubjectIds: ['physics'],
+        basket3SubjectIds: ['chemistry', 'ict'],
       },
     ],
     durationYears: 4,
@@ -118,9 +118,9 @@ describe('Firestore Emulator Security Rules Tests', () => {
           {
             label: 'Core',
             streamIds: ['physical-science'],
-            requiredSubjectIds: ['combined-mathematics', 'physics', 'chemistry'],
-            electiveSubjectIds: [],
-            electivePickCount: 0,
+            basket1SubjectIds: ['combined-mathematics'],
+            basket2SubjectIds: ['physics'],
+            basket3SubjectIds: ['chemistry'],
           },
         ],
         isPublished: true,
@@ -139,9 +139,9 @@ describe('Firestore Emulator Security Rules Tests', () => {
           {
             label: 'Draft Core',
             streamIds: ['physical-science'],
-            requiredSubjectIds: ['combined-mathematics', 'physics'],
-            electiveSubjectIds: ['chemistry', 'ict'],
-            electivePickCount: 1,
+            basket1SubjectIds: ['combined-mathematics'],
+            basket2SubjectIds: ['physics'],
+            basket3SubjectIds: ['chemistry', 'ict'],
           },
         ],
         isPublished: false,
@@ -219,7 +219,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
     );
   });
 
-  it('allows verified bootstrapped and delegated admins to manage catalog records', async () => {
+  it('allows verified bootstrapped and delegated admins to manage 3-basket subjects and courses', async () => {
     const adminDb = testEnv
       .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
       .firestore();
@@ -229,6 +229,21 @@ describe('Firestore Emulator Security Rules Tests', () => {
         email_verified: true,
       })
       .firestore();
+
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'subjects', 'physics'), {
+        id: 'physics',
+        name: 'Physics',
+        code: '02',
+        basket: 'basket-2',
+        streamIds: ['physical-science', 'biological-science'],
+        isCommon: false,
+        isPublished: true,
+        createdBy: ADMIN_UID,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
 
     await assertSucceeds(
       setDoc(doc(adminDb, 'courses', 'uom-cs'), buildValidCourse('uom-cs', 'uom', ADMIN_UID))
@@ -244,7 +259,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-cs')));
   });
 
-  it('rejects courses with invalid secondary pathways (e.g., pathways[1] tampering)', async () => {
+  it('rejects courses with missing basket lists or invalid secondary pathways (e.g., pathways[1] tampering)', async () => {
     const adminDb = testEnv
       .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
       .firestore();
@@ -255,16 +270,16 @@ describe('Firestore Emulator Security Rules Tests', () => {
         {
           label: 'Valid Pathway 1',
           streamIds: ['physical-science'],
-          requiredSubjectIds: ['combined-mathematics', 'physics', 'chemistry'],
-          electiveSubjectIds: [],
-          electivePickCount: 0,
+          basket1SubjectIds: ['combined-mathematics'],
+          basket2SubjectIds: ['physics'],
+          basket3SubjectIds: ['chemistry'],
         },
         {
           label: 'Tampered Pathway 2',
           streamIds: ['physical-science'],
-          requiredSubjectIds: ['combined-mathematics'],
-          electiveSubjectIds: ['ict'],
-          electivePickCount: 9, // Exceeds max 3
+          basket1SubjectIds: ['combined-mathematics'],
+          basket2SubjectIds: [] as string[], // Empty basket must fail
+          basket3SubjectIds: ['chemistry'],
         },
       ],
     };
@@ -272,10 +287,26 @@ describe('Firestore Emulator Security Rules Tests', () => {
     await assertFails(setDoc(doc(adminDb, 'courses', 'bad-pathway-2'), invalidSecondPathwayCourse));
   });
 
-  it('rejects invalid secondary list items and unsafe website schemes', async () => {
+  it('rejects invalid subject basket assignments, secondary list items, and unsafe website schemes', async () => {
     const adminDb = testEnv
       .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
       .firestore();
+
+    // Subject with invalid basket
+    await assertFails(
+      setDoc(doc(adminDb, 'subjects', 'bad-basket-subj'), {
+        id: 'bad-basket-subj',
+        name: 'Physics',
+        code: '02',
+        basket: 'basket-4',
+        streamIds: ['physical-science'],
+        isCommon: false,
+        isPublished: true,
+        createdBy: ADMIN_UID,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
 
     // Subject with invalid second streamId
     await assertFails(
@@ -283,6 +314,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
         id: 'bad-subj',
         name: 'Physics',
         code: '02',
+        basket: 'basket-2',
         streamIds: ['physical-science', 'invalid id with spaces!'],
         isCommon: false,
         isPublished: true,
@@ -292,18 +324,18 @@ describe('Firestore Emulator Security Rules Tests', () => {
       })
     );
 
-    // Course with invalid second electiveSubjectId inside pathway
-    const badElectiveCourse = buildValidCourse('bad-elective', 'uom', ADMIN_UID);
-    badElectiveCourse.pathways = [
+    // Course with invalid second subject ID inside basket3SubjectIds
+    const badBasketItemCourse = buildValidCourse('bad-basket-item', 'uom', ADMIN_UID);
+    badBasketItemCourse.pathways = [
       {
-        label: 'Elective Pool',
+        label: 'Basket Pool',
         streamIds: ['physical-science'],
-        requiredSubjectIds: ['combined-mathematics', 'physics'],
-        electiveSubjectIds: ['chemistry', '../bad-id'],
-        electivePickCount: 1,
+        basket1SubjectIds: ['combined-mathematics'],
+        basket2SubjectIds: ['physics'],
+        basket3SubjectIds: ['chemistry', '../bad-id'],
       },
     ];
-    await assertFails(setDoc(doc(adminDb, 'courses', 'bad-elective'), badElectiveCourse));
+    await assertFails(setDoc(doc(adminDb, 'courses', 'bad-basket-item'), badBasketItemCourse));
 
     // University with invalid second faculty item
     await assertFails(
