@@ -18,8 +18,27 @@ type RouteState =
   | { kind: 'admin' }
   | { kind: 'public'; section: AppSection };
 
-function parseLocation(pathname: string): RouteState {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+const BASE_PREFIX = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+
+function stripBasePath(pathname: string): string {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  if (BASE_PREFIX && (normalized === BASE_PREFIX || normalized.startsWith(`${BASE_PREFIX}/`))) {
+    return normalized.slice(BASE_PREFIX.length) || '/';
+  }
+  return normalized;
+}
+
+function withBasePath(routePath: string): string {
+  const cleanRoute = routePath.startsWith('/') ? routePath : `/${routePath}`;
+  if (!BASE_PREFIX) {
+    return cleanRoute;
+  }
+  return cleanRoute === '/' ? `${BASE_PREFIX}/` : `${BASE_PREFIX}${cleanRoute}`;
+}
+
+function parseLocation(pathname: string, hash = ''): RouteState {
+  const hashClean = hash.replace(/^#/, '').replace(/\/+$/, '');
+  const clean = hashClean.startsWith('/') ? hashClean : stripBasePath(pathname);
   if (clean === '/admin') {
     return { kind: 'admin' };
   }
@@ -35,30 +54,34 @@ function parseLocation(pathname: string): RouteState {
 function sectionToPath(section: AppSection): string {
   switch (section) {
     case 'finder':
-      return '/';
+      return withBasePath('/');
     case 'directory':
-      return '/universities';
+      return withBasePath('/universities');
     case 'about':
-      return '/about';
+      return withBasePath('/about');
   }
 }
 
 function AppShell() {
   const [route, setRoute] = useState<RouteState>(() =>
-    parseLocation(window.location.pathname)
+    parseLocation(window.location.pathname, window.location.hash)
   );
 
   useEffect(() => {
     const onPopState = () => {
-      setRoute(parseLocation(window.location.pathname));
+      setRoute(parseLocation(window.location.pathname, window.location.hash));
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('hashchange', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('hashchange', onPopState);
+    };
   }, []);
 
   const navigateToSection = useCallback((section: AppSection) => {
     const nextPath = sectionToPath(section);
-    if (window.location.pathname !== nextPath) {
+    if (window.location.pathname !== nextPath || window.location.hash) {
       window.history.pushState({}, '', nextPath);
     }
     setRoute({ kind: 'public', section });
@@ -66,7 +89,7 @@ function AppShell() {
   }, []);
 
   const exitAdmin = useCallback(() => {
-    window.history.pushState({}, '', '/');
+    window.history.pushState({}, '', withBasePath('/'));
     setRoute({ kind: 'public', section: 'finder' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
