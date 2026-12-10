@@ -2,5 +2,5 @@
   "name": "Lanka A/L Path — Degree Eligibility & University Catalog",
   "description": "A clean academic guide and catalog builder for Sri Lankan GCE A/L students to explore eligible university degree programs by stream and three selected subjects.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

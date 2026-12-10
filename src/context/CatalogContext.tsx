@@ -12,6 +12,8 @@ interface CatalogContextValue {
   user: User | null;
   isAdmin: boolean;
   signingIn: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   refreshCatalog: () => Promise<void>;
   signInAsCurator: () => Promise<void>;
   signOutUser: () => Promise<void>;
@@ -26,6 +28,23 @@ const emptyCatalog: CatalogData = {
 
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
+function formatAuthError(err: unknown): string | null {
+  const code = (err as { code?: string } | null)?.code;
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Sign-in was cancelled because the popup was closed. Click Curator Sign In to try again.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This domain is not authorized for Firebase sign-in. Add it under Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while connecting to Google sign-in. Check your connection and try again.';
+  }
+  return err instanceof Error ? err.message : 'Unable to complete sign-in. Please try again.';
+}
+
 export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const [catalog, setCatalog] = useState<CatalogData>(emptyCatalog);
   const [loading, setLoading] = useState(true);
@@ -34,6 +53,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     testConnection();
@@ -43,6 +63,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (nextUser) {
+        setAuthError(null);
         const adminStatus = await checkIsAdminUser(
           nextUser.uid,
           nextUser.email,
@@ -77,17 +98,29 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     refreshCatalog();
   }, [authReady, refreshCatalog]);
 
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
   const signInAsCurator = useCallback(async () => {
     setSigningIn(true);
+    setAuthError(null);
     try {
       await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
     } finally {
       setSigningIn(false);
     }
   }, []);
 
   const signOutUser = useCallback(async () => {
-    await signOut(auth);
+    setAuthError(null);
+    try {
+      await signOut(auth);
+    } catch (err) {
+      setAuthError(formatAuthError(err));
+    }
   }, []);
 
   return (
@@ -100,6 +133,8 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         user,
         isAdmin,
         signingIn,
+        authError,
+        clearAuthError,
         refreshCatalog,
         signInAsCurator,
         signOutUser,

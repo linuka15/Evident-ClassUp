@@ -3,42 +3,95 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
-import { CatalogStudio } from './components/CatalogStudio';
+import { useCallback, useEffect, useState } from 'react';
+import { AboutView } from './components/AboutView';
+import { AdminPage } from './components/AdminPage';
 import { EligibilityFinder } from './components/EligibilityFinder';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { RoadmapView } from './components/RoadmapView';
+import { Footer } from './components/Footer';
 import { TopBar } from './components/TopBar';
 import { UniversityDirectory } from './components/UniversityDirectory';
 import { CatalogProvider } from './context/CatalogContext';
 import { AppSection } from './types/catalog';
 
+type RouteState =
+  | { kind: 'admin' }
+  | { kind: 'public'; section: AppSection };
+
+function parseLocation(pathname: string): RouteState {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/admin') {
+    return { kind: 'admin' };
+  }
+  if (clean === '/universities') {
+    return { kind: 'public', section: 'directory' };
+  }
+  if (clean === '/about') {
+    return { kind: 'public', section: 'about' };
+  }
+  return { kind: 'public', section: 'finder' };
+}
+
+function sectionToPath(section: AppSection): string {
+  switch (section) {
+    case 'finder':
+      return '/';
+    case 'directory':
+      return '/universities';
+    case 'about':
+      return '/about';
+  }
+}
+
 function AppShell() {
-  const [activeSection, setActiveSection] = useState<AppSection>('finder');
+  const [route, setRoute] = useState<RouteState>(() =>
+    parseLocation(window.location.pathname)
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseLocation(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateToSection = useCallback((section: AppSection) => {
+    const nextPath = sectionToPath(section);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setRoute({ kind: 'public', section });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const exitAdmin = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setRoute({ kind: 'public', section: 'finder' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  if (route.kind === 'admin') {
+    return <AdminPage onExitAdmin={exitAdmin} />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
-      <TopBar activeSection={activeSection} onNavigate={setActiveSection} />
+      <TopBar activeSection={route.section} onNavigate={navigateToSection} />
 
       <main className="flex-1">
-        {activeSection === 'finder' && (
-          <EligibilityFinder onNavigate={setActiveSection} />
+        {route.section === 'finder' && (
+          <EligibilityFinder onNavigate={navigateToSection} />
         )}
-        {activeSection === 'directory' && (
-          <UniversityDirectory onNavigate={setActiveSection} />
+        {route.section === 'directory' && (
+          <UniversityDirectory onNavigate={navigateToSection} />
         )}
-        {activeSection === 'studio' && <CatalogStudio />}
-        {activeSection === 'roadmap' && (
-          <RoadmapView onNavigate={setActiveSection} />
+        {route.section === 'about' && (
+          <AboutView onNavigate={navigateToSection} />
         )}
       </main>
 
-      <footer className="border-t border-[#EBE6DF] py-6 px-4 sm:px-6 lg:px-8 mt-12">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-[#57534E]">
-          <span>Lanka A/L Path · Sri Lankan GCE A/L Degree Eligibility Guide</span>
-          <span>Stage 1: Catalog &amp; Subject Finder</span>
-        </div>
-      </footer>
+      <Footer onNavigate={navigateToSection} />
     </div>
   );
 }

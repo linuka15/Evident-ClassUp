@@ -25,14 +25,20 @@ export function evaluatePathway(
   pathway: EligibilityPathway,
   selectedStreamId: string,
   selectedSubjectIds: string[],
-  subjectById: Map<string, ALSubject>
+  subjectById: Map<string, ALSubject>,
+  streamById?: Map<string, string>
 ): PathwayEvaluation {
+  const uniqueSelectedIds = Array.from(new Set(selectedSubjectIds)).slice(0, 3);
+
   const streamAllowed =
     selectedStreamId === 'all' ||
     pathway.streamIds.length === 0 ||
     pathway.streamIds.includes(selectedStreamId);
 
   if (!streamAllowed) {
+    const streamNames = pathway.streamIds
+      .map((id) => streamById?.get(id) ?? id)
+      .join(' or ');
     return {
       pathway,
       status: 'ineligible',
@@ -41,11 +47,13 @@ export function evaluatePathway(
       matchedElectiveIds: [],
       remainingElectivesNeeded: pathway.electivePickCount,
       totalMissingCount: pathway.requiredSubjectIds.length + pathway.electivePickCount + 1,
-      summaryText: 'Requires a different A/L stream',
+      summaryText: streamNames
+        ? `Requires ${streamNames} stream`
+        : 'Requires a different A/L stream',
     };
   }
 
-  const selectedSet = new Set(selectedSubjectIds);
+  const selectedSet = new Set(uniqueSelectedIds);
   const requiredSet = new Set(pathway.requiredSubjectIds);
 
   const matchedRequiredIds = pathway.requiredSubjectIds.filter((id) => selectedSet.has(id));
@@ -55,7 +63,7 @@ export function evaluatePathway(
   if (pathway.electivePickCount > 0) {
     if (pathway.electiveSubjectIds.length === 0) {
       // Any additional subject not already counted as required satisfies the elective pick
-      matchedElectiveIds = selectedSubjectIds.filter((id) => !requiredSet.has(id));
+      matchedElectiveIds = uniqueSelectedIds.filter((id) => !requiredSet.has(id));
     } else {
       matchedElectiveIds = pathway.electiveSubjectIds.filter(
         (id) => !requiredSet.has(id) && selectedSet.has(id)
@@ -69,14 +77,14 @@ export function evaluatePathway(
   );
   const totalMissingCount = missingRequiredIds.length + remainingElectivesNeeded;
 
-  const remainingSlots = Math.max(0, 3 - selectedSubjectIds.length);
+  const remainingSlots = Math.max(0, 3 - uniqueSelectedIds.length);
   let status: EligibilityStatus = 'ineligible';
 
-  if (selectedSubjectIds.length === 0) {
+  if (uniqueSelectedIds.length === 0) {
     status = 'in-progress';
   } else if (totalMissingCount === 0) {
     status = 'eligible';
-  } else if (selectedSubjectIds.length < 3) {
+  } else if (uniqueSelectedIds.length < 3) {
     if (totalMissingCount <= remainingSlots) {
       status = 'in-progress';
     } else if (totalMissingCount === remainingSlots + 1) {
@@ -85,12 +93,42 @@ export function evaluatePathway(
       status = 'ineligible';
     }
   } else {
-    // Exactly 3 subjects selected
     status = totalMissingCount === 1 ? 'near-match' : 'ineligible';
   }
 
   const formatNames = (ids: string[]) =>
     ids.map((id) => subjectById.get(id)?.name ?? id).join(' · ');
+
+  const describeMissingParts = () => {
+    const parts: string[] = [];
+    if (missingRequiredIds.length > 0) {
+      parts.push(formatNames(missingRequiredIds));
+    }
+    if (remainingElectivesNeeded > 0) {
+      if (pathway.electiveSubjectIds.length > 0) {
+        const availableElectives = pathway.electiveSubjectIds.filter(
+          (id) => !selectedSet.has(id) && !requiredSet.has(id)
+        );
+        if (availableElectives.length > 0) {
+          parts.push(
+            `${remainingElectivesNeeded} from ${availableElectives
+              .slice(0, 4)
+              .map((id) => subjectById.get(id)?.name ?? id)
+              .join(' / ')}${availableElectives.length > 4 ? '…' : ''}`
+          );
+        } else {
+          parts.push(
+            `${remainingElectivesNeeded} elective${remainingElectivesNeeded > 1 ? 's' : ''}`
+          );
+        }
+      } else {
+        parts.push(
+          `any ${remainingElectivesNeeded} more subject${remainingElectivesNeeded > 1 ? 's' : ''}`
+        );
+      }
+    }
+    return parts;
+  };
 
   let summaryText = '';
   if (status === 'eligible') {
@@ -103,30 +141,16 @@ export function evaluatePathway(
         ? `Matched via ${formatNames(usedIds)}`
         : pathway.label || 'Matches pathway requirements';
   } else if (status === 'in-progress') {
-    const neededParts: string[] = [];
-    if (missingRequiredIds.length > 0) {
-      neededParts.push(formatNames(missingRequiredIds));
-    }
-    if (remainingElectivesNeeded > 0) {
-      if (pathway.electiveSubjectIds.length > 0) {
-        const availableElectives = pathway.electiveSubjectIds.filter(
-          (id) => !selectedSet.has(id) && !requiredSet.has(id)
-        );
-        neededParts.push(
-          `${remainingElectivesNeeded} from ${availableElectives
-            .slice(0, 4)
-            .map((id) => subjectById.get(id)?.name ?? id)
-            .join(' / ')}${availableElectives.length > 4 ? '…' : ''}`
-        );
-      } else {
-        neededParts.push(`any ${remainingElectivesNeeded} more subject${remainingElectivesNeeded > 1 ? 's' : ''}`);
-      }
-    }
+    const neededParts = describeMissingParts();
     summaryText =
-      neededParts.length > 0 ? `Needs ${neededParts.join(' + ')}` : 'Selectable with remaining picks';
+      neededParts.length > 0
+        ? `Needs ${neededParts.join(' + ')}`
+        : 'Selectable with remaining picks';
   } else if (status === 'near-match') {
     if (missingRequiredIds.length === 1 && remainingElectivesNeeded === 0) {
-      summaryText = `Swap 1 subject for ${subjectById.get(missingRequiredIds[0])?.name ?? missingRequiredIds[0]}`;
+      summaryText = `Swap 1 subject for ${
+        subjectById.get(missingRequiredIds[0])?.name ?? missingRequiredIds[0]
+      }`;
     } else if (remainingElectivesNeeded === 1) {
       if (pathway.electiveSubjectIds.length > 0) {
         const candidates = pathway.electiveSubjectIds
@@ -142,7 +166,11 @@ export function evaluatePathway(
       summaryText = '1 subject away';
     }
   } else {
-    summaryText = 'Does not match selected combination';
+    const missingParts = describeMissingParts();
+    summaryText =
+      missingParts.length > 0
+        ? `Missing ${missingParts.join(' + ')}`
+        : 'Does not match selected combination';
   }
 
   return {
@@ -162,7 +190,8 @@ export function evaluateCourseEligibility(
   selectedStreamId: string,
   selectedSubjectIds: string[],
   subjectById: Map<string, ALSubject>,
-  universityById: Map<string, University>
+  universityById: Map<string, University>,
+  streamById?: Map<string, string>
 ): CourseMatchResult {
   const university = universityById.get(course.universityId);
   const streamEligibleAtCourseLevel =
@@ -171,17 +200,38 @@ export function evaluateCourseEligibility(
     course.allowedStreamIds.includes(selectedStreamId);
 
   if (!streamEligibleAtCourseLevel) {
+    const allowedStreamNames = course.allowedStreamIds
+      .map((id) => streamById?.get(id) ?? id)
+      .join(' or ');
+    const fallbackPathway = course.pathways[0] ?? {
+      label: 'Stream Requirement',
+      streamIds: course.allowedStreamIds,
+      requiredSubjectIds: [],
+      electiveSubjectIds: [],
+      electivePickCount: 0,
+    };
     return {
       course,
       university,
       status: 'ineligible',
-      bestPathway: null,
+      bestPathway: {
+        pathway: fallbackPathway,
+        status: 'ineligible',
+        matchedRequiredIds: [],
+        missingRequiredIds: fallbackPathway.requiredSubjectIds,
+        matchedElectiveIds: [],
+        remainingElectivesNeeded: fallbackPathway.electivePickCount,
+        totalMissingCount: 3,
+        summaryText: allowedStreamNames
+          ? `Requires ${allowedStreamNames} stream`
+          : 'Requires a different A/L stream',
+      },
       allMatchedPathways: [],
     };
   }
 
   const evaluations = course.pathways.map((pathway) =>
-    evaluatePathway(pathway, selectedStreamId, selectedSubjectIds, subjectById)
+    evaluatePathway(pathway, selectedStreamId, selectedSubjectIds, subjectById, streamById)
   );
 
   evaluations.sort((a, b) => {

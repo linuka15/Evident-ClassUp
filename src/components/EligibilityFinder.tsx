@@ -26,6 +26,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
   const [courseSearch, setCourseSearch] = useState('');
   const [universityFilter, setUniversityFilter] = useState<string>('all');
   const [showNearMatches, setShowNearMatches] = useState(true);
+  const [showIneligible, setShowIneligible] = useState(false);
   const [limitNotice, setLimitNotice] = useState(false);
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
 
@@ -82,6 +83,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     setSelectedStreamId('all');
     setCourseSearch('');
     setUniversityFilter('all');
+    setShowIneligible(false);
     setLimitNotice(false);
   };
 
@@ -92,10 +94,11 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
         selectedStreamId,
         selectedSubjectIds,
         subjectById,
-        universityById
+        universityById,
+        streamById
       )
     );
-  }, [catalog.courses, selectedStreamId, selectedSubjectIds, subjectById, universityById]);
+  }, [catalog.courses, selectedStreamId, selectedSubjectIds, subjectById, universityById, streamById]);
 
   const filteredResults = useMemo(() => {
     const term = courseSearch.trim().toLowerCase();
@@ -116,12 +119,15 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
         }
 
         if (selectedSubjectIds.length === 0) {
-          return item.status !== 'ineligible';
+          return showIneligible || item.status !== 'ineligible';
         }
         if (item.status === 'eligible' || item.status === 'in-progress') {
           return true;
         }
         if (showNearMatches && item.status === 'near-match') {
+          return true;
+        }
+        if (showIneligible && item.status === 'ineligible') {
           return true;
         }
         return false;
@@ -224,20 +230,20 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
       {isCatalogEmpty ? (
         <div className="bg-white border border-[#EBE6DF] rounded-xl p-10 sm:p-14 text-center max-w-2xl mx-auto my-8">
           <p className="text-xs uppercase tracking-widest text-[#57534E] mb-3">
-            Empty Academic Catalog
+            Catalog Updates In Progress
           </p>
           <h2 className="font-display text-2xl font-medium text-[#1C1917] mb-3">
-            No streams, universities, or courses added yet
+            Universities and degree programs are being added
           </h2>
           <p className="text-sm text-[#57534E] mb-6 leading-relaxed">
-            Open the Catalog Studio to add your A/L streams, subjects, universities, and degree eligibility rules step-by-step—or paste a JSON batch to populate the directory immediately.
+            Evident ClassUp is currently updating the Sri Lankan A/L university catalog. Check back soon or follow our Facebook page for new degree announcements.
           </p>
           <button
             type="button"
-            onClick={() => onNavigate('studio')}
+            onClick={() => onNavigate('about')}
             className="px-5 py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] transition-colors cursor-pointer"
           >
-            Open Catalog Studio
+            About Evident ClassUp
           </button>
         </div>
       ) : (
@@ -478,17 +484,30 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowNearMatches((prev) => !prev)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                    showNearMatches
-                      ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                      : 'bg-white text-[#57534E] border-[#EBE6DF] hover:text-[#1C1917]'
-                  }`}
-                >
-                  {showNearMatches ? 'Hiding' : 'Show'} 1-Subject-Away
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNearMatches((prev) => !prev)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                      showNearMatches
+                        ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                        : 'bg-white text-[#57534E] border-[#EBE6DF] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {showNearMatches ? 'Showing' : 'Show'} 1-Subject-Away
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowIneligible((prev) => !prev)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                      showIneligible
+                        ? 'bg-[#F4F0E8] text-[#1C1917] border-[#D6CEBE]'
+                        : 'bg-white text-[#57534E] border-[#EBE6DF] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {showIneligible ? 'Showing' : 'Show'} Non-Matching
+                  </button>
+                </div>
               </div>
 
               <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -633,12 +652,20 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                 — {result.bestPathway?.summaryText}
                               </span>
                             </span>
-                          ) : (
+                          ) : result.status === 'near-match' ? (
                             <span className="inline-flex items-center gap-1.5 text-[#B45309] font-medium">
                               <AlertCircle className="w-4 h-4 shrink-0" />
                               <span>1 Subject Away</span>
                               <span className="font-normal text-[#57534E]">
                                 — {result.bestPathway?.summaryText}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-[#57534E] font-medium">
+                              <X className="w-4 h-4 shrink-0" />
+                              <span>Not Eligible</span>
+                              <span className="font-normal text-[#57534E]">
+                                — {result.bestPathway?.summaryText ?? 'Does not match selected stream or subjects'}
                               </span>
                             </span>
                           )}

@@ -35,6 +35,15 @@ function assertValidId(id: string, label: string): string {
   return clean;
 }
 
+function assertSafeWebsiteUrl(rawUrl: string | undefined): string {
+  const clean = trimTo(rawUrl, FIELD_LIMITS.universityWebsiteMax);
+  if (!clean) return '';
+  if (!/^https?:\/\/.+/i.test(clean)) {
+    throw new Error('University website URL must start with http:// or https://.');
+  }
+  return clean;
+}
+
 export async function checkIsAdminUser(
   uid: string,
   email: string | null,
@@ -211,7 +220,7 @@ export async function saveUniversity(
     province: trimTo(input.province, FIELD_LIMITS.universityProvinceMax),
     type: input.type,
     faculties,
-    website: trimTo(input.website, FIELD_LIMITS.universityWebsiteMax),
+    website: assertSafeWebsiteUrl(input.website),
     notes: trimTo(input.notes, FIELD_LIMITS.universityNotesMax),
     isPublished: Boolean(input.isPublished),
   };
@@ -384,7 +393,7 @@ export async function importCatalogBundle(
         province: trimTo(u.province, FIELD_LIMITS.universityProvinceMax),
         type: u.type || 'State University',
         faculties: (u.faculties ?? []).slice(0, FIELD_LIMITS.universityFacultiesMax),
-        website: trimTo(u.website, FIELD_LIMITS.universityWebsiteMax),
+        website: assertSafeWebsiteUrl(u.website),
         notes: trimTo(u.notes, FIELD_LIMITS.universityNotesMax),
         isPublished: u.isPublished ?? true,
         createdBy: uid,

@@ -135,5 +135,5 @@ export interface CourseMatchResult {
   allMatchedPathways: PathwayEvaluation[];
 }
 
-export type AppSection = 'finder' | 'directory' | 'studio' | 'roadmap';
+export type AppSection = 'finder' | 'directory' | 'about';
 export type StudioStep = 'streams' | 'subjects' | 'universities' | 'courses' | 'import';

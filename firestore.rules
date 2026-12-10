@@ -42,10 +42,87 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isValidStringList(listVal, maxItems) {
+    function isValidWebsite(url) {
+      return url is string && (url == '' || (url.size() <= 250 && url.matches('^https?://.*')));
+    }
+
+    // --- Exhaustive Bounded List Validators (every item validated) ---
+    function isValidIdList3(listVal) {
       return listVal is list &&
-        listVal.size() <= maxItems &&
-        (listVal.size() == 0 || listVal[0] is string);
+        listVal.size() <= 3 &&
+        (listVal.size() < 1 || isValidId(listVal[0])) &&
+        (listVal.size() < 2 || isValidId(listVal[1])) &&
+        (listVal.size() < 3 || isValidId(listVal[2]));
+    }
+
+    function isValidIdList10(listVal) {
+      return listVal is list &&
+        listVal.size() <= 10 &&
+        (listVal.size() < 1 || isValidId(listVal[0])) &&
+        (listVal.size() < 2 || isValidId(listVal[1])) &&
+        (listVal.size() < 3 || isValidId(listVal[2])) &&
+        (listVal.size() < 4 || isValidId(listVal[3])) &&
+        (listVal.size() < 5 || isValidId(listVal[4])) &&
+        (listVal.size() < 6 || isValidId(listVal[5])) &&
+        (listVal.size() < 7 || isValidId(listVal[6])) &&
+        (listVal.size() < 8 || isValidId(listVal[7])) &&
+        (listVal.size() < 9 || isValidId(listVal[8])) &&
+        (listVal.size() < 10 || isValidId(listVal[9]));
+    }
+
+    function isValidIdList20(listVal) {
+      return listVal is list &&
+        listVal.size() <= 20 &&
+        (listVal.size() < 1 || isValidId(listVal[0])) &&
+        (listVal.size() < 2 || isValidId(listVal[1])) &&
+        (listVal.size() < 3 || isValidId(listVal[2])) &&
+        (listVal.size() < 4 || isValidId(listVal[3])) &&
+        (listVal.size() < 5 || isValidId(listVal[4])) &&
+        (listVal.size() < 6 || isValidId(listVal[5])) &&
+        (listVal.size() < 7 || isValidId(listVal[6])) &&
+        (listVal.size() < 8 || isValidId(listVal[7])) &&
+        (listVal.size() < 9 || isValidId(listVal[8])) &&
+        (listVal.size() < 10 || isValidId(listVal[9])) &&
+        (listVal.size() < 11 || isValidId(listVal[10])) &&
+        (listVal.size() < 12 || isValidId(listVal[11])) &&
+        (listVal.size() < 13 || isValidId(listVal[12])) &&
+        (listVal.size() < 14 || isValidId(listVal[13])) &&
+        (listVal.size() < 15 || isValidId(listVal[14])) &&
+        (listVal.size() < 16 || isValidId(listVal[15])) &&
+        (listVal.size() < 17 || isValidId(listVal[16])) &&
+        (listVal.size() < 18 || isValidId(listVal[17])) &&
+        (listVal.size() < 19 || isValidId(listVal[18])) &&
+        (listVal.size() < 20 || isValidId(listVal[19]));
+    }
+
+    function isValidFacultyList25(listVal) {
+      return listVal is list &&
+        listVal.size() <= 25 &&
+        (listVal.size() < 1 || isValidString(listVal[0], 1, 120)) &&
+        (listVal.size() < 2 || isValidString(listVal[1], 1, 120)) &&
+        (listVal.size() < 3 || isValidString(listVal[2], 1, 120)) &&
+        (listVal.size() < 4 || isValidString(listVal[3], 1, 120)) &&
+        (listVal.size() < 5 || isValidString(listVal[4], 1, 120)) &&
+        (listVal.size() < 6 || isValidString(listVal[5], 1, 120)) &&
+        (listVal.size() < 7 || isValidString(listVal[6], 1, 120)) &&
+        (listVal.size() < 8 || isValidString(listVal[7], 1, 120)) &&
+        (listVal.size() < 9 || isValidString(listVal[8], 1, 120)) &&
+        (listVal.size() < 10 || isValidString(listVal[9], 1, 120)) &&
+        (listVal.size() < 11 || isValidString(listVal[10], 1, 120)) &&
+        (listVal.size() < 12 || isValidString(listVal[11], 1, 120)) &&
+        (listVal.size() < 13 || isValidString(listVal[12], 1, 120)) &&
+        (listVal.size() < 14 || isValidString(listVal[13], 1, 120)) &&
+        (listVal.size() < 15 || isValidString(listVal[14], 1, 120)) &&
+        (listVal.size() < 16 || isValidString(listVal[15], 1, 120)) &&
+        (listVal.size() < 17 || isValidString(listVal[16], 1, 120)) &&
+        (listVal.size() < 18 || isValidString(listVal[17], 1, 120)) &&
+        (listVal.size() < 19 || isValidString(listVal[18], 1, 120)) &&
+        (listVal.size() < 20 || isValidString(listVal[19], 1, 120)) &&
+        (listVal.size() < 21 || isValidString(listVal[20], 1, 120)) &&
+        (listVal.size() < 22 || isValidString(listVal[21], 1, 120)) &&
+        (listVal.size() < 23 || isValidString(listVal[22], 1, 120)) &&
+        (listVal.size() < 24 || isValidString(listVal[23], 1, 120)) &&
+        (listVal.size() < 25 || isValidString(listVal[24], 1, 120));
     }
 
     function isValidPathway(p) {
@@ -53,12 +130,30 @@ service cloud.firestore {
         p.keys().hasAll(['label', 'streamIds', 'requiredSubjectIds', 'electiveSubjectIds', 'electivePickCount']) &&
         p.keys().hasOnly(['label', 'streamIds', 'requiredSubjectIds', 'electiveSubjectIds', 'electivePickCount']) &&
         isValidString(p.label, 1, 140) &&
-        isValidStringList(p.streamIds, 10) &&
-        isValidStringList(p.requiredSubjectIds, 3) &&
-        isValidStringList(p.electiveSubjectIds, 20) &&
+        isValidIdList10(p.streamIds) &&
+        isValidIdList3(p.requiredSubjectIds) &&
+        isValidIdList20(p.electiveSubjectIds) &&
         p.electivePickCount is number &&
         p.electivePickCount >= 0 &&
         p.electivePickCount <= 3;
+    }
+
+    function isValidPathwayList(pathways) {
+      return pathways is list &&
+        pathways.size() >= 1 &&
+        pathways.size() <= 12 &&
+        isValidPathway(pathways[0]) &&
+        (pathways.size() < 2 || isValidPathway(pathways[1])) &&
+        (pathways.size() < 3 || isValidPathway(pathways[2])) &&
+        (pathways.size() < 4 || isValidPathway(pathways[3])) &&
+        (pathways.size() < 5 || isValidPathway(pathways[4])) &&
+        (pathways.size() < 6 || isValidPathway(pathways[5])) &&
+        (pathways.size() < 7 || isValidPathway(pathways[6])) &&
+        (pathways.size() < 8 || isValidPathway(pathways[7])) &&
+        (pathways.size() < 9 || isValidPathway(pathways[8])) &&
+        (pathways.size() < 10 || isValidPathway(pathways[9])) &&
+        (pathways.size() < 11 || isValidPathway(pathways[10])) &&
+        (pathways.size() < 12 || isValidPathway(pathways[11]));
     }
 
     // --- Entity Validation Blueprints ---
@@ -82,7 +177,7 @@ service cloud.firestore {
         isValidId(data.id) &&
         isValidString(data.name, 1, 100) &&
         isValidString(data.code, 1, 20) &&
-        isValidStringList(data.streamIds, 10) &&
+        isValidIdList10(data.streamIds) &&
         data.isCommon is bool &&
         data.isPublished is bool &&
         isValidString(data.createdBy, 1, 128) &&
@@ -99,8 +194,8 @@ service cloud.firestore {
         isValidString(data.city, 1, 80) &&
         (!('province' in data) || isValidString(data.province, 0, 80)) &&
         data.type in ['State University', 'Institute', 'Campus', 'Private / Degree Awarding', 'Other'] &&
-        isValidStringList(data.faculties, 25) &&
-        (!('website' in data) || isValidString(data.website, 0, 250)) &&
+        isValidFacultyList25(data.faculties) &&
+        (!('website' in data) || isValidWebsite(data.website)) &&
         (!('notes' in data) || isValidString(data.notes, 0, 500)) &&
         data.isPublished is bool &&
         isValidString(data.createdBy, 1, 128) &&
@@ -116,11 +211,8 @@ service cloud.firestore {
         isValidString(data.courseCode, 1, 30) &&
         isValidId(data.universityId) &&
         (!('facultyName' in data) || isValidString(data.facultyName, 0, 120)) &&
-        isValidStringList(data.allowedStreamIds, 10) &&
-        data.pathways is list &&
-        data.pathways.size() >= 1 &&
-        data.pathways.size() <= 12 &&
-        isValidPathway(data.pathways[0]) &&
+        isValidIdList10(data.allowedStreamIds) &&
+        isValidPathwayList(data.pathways) &&
         (!('durationYears' in data) || (data.durationYears is number && data.durationYears >= 1 && data.durationYears <= 10)) &&
         (!('medium' in data) || isValidString(data.medium, 0, 60)) &&
         (!('overview' in data) || isValidString(data.overview, 0, 1200)) &&
@@ -238,6 +330,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isAdmin() &&
         isValidString(adminUid, 1, 128) &&
+        adminUid.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidAdminUser(incoming()) &&
         incoming().uid == adminUid &&
         incoming().createdAt == request.time;

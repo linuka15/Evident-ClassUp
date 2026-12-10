@@ -1,6 +1,5 @@
 import React from 'react';
 import { AppSection } from '../types/catalog';
-import { useCatalog } from '../context/CatalogContext';
 
 interface TopBarProps {
   activeSection: AppSection;
@@ -10,13 +9,10 @@ interface TopBarProps {
 const NAV_ITEMS: { id: AppSection; label: string }[] = [
   { id: 'finder', label: 'Eligibility Finder' },
   { id: 'directory', label: 'Universities' },
-  { id: 'studio', label: 'Catalog Studio' },
-  { id: 'roadmap', label: 'Roadmap' },
+  { id: 'about', label: 'About' },
 ];
 
 export function TopBar({ activeSection, onNavigate }: TopBarProps) {
-  const { user, isAdmin, signingIn, signInAsCurator, signOutUser } = useCatalog();
-
   return (
     <header className="sticky top-0 z-30 bg-[#FBF9F5]/95 backdrop-blur-sm border-b border-[#EBE6DF]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
@@ -26,7 +22,7 @@ export function TopBar({ activeSection, onNavigate }: TopBarProps) {
           onClick={() => onNavigate('finder')}
           className="font-display text-xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
         >
-          Lanka A/L Path
+          Evident ClassUp
         </button>
 
         {/* Zone 2: Clean single-line text navigation links */}
@@ -55,22 +51,21 @@ export function TopBar({ activeSection, onNavigate }: TopBarProps) {
 
         {/* Zone 3: Single Primary Action */}
         <div className="flex items-center shrink-0">
-          {user ? (
+          {activeSection === 'finder' ? (
             <button
               type="button"
-              onClick={() => signOutUser()}
-              className="px-4 py-2 text-xs font-medium text-[#1C1917] bg-white border border-[#D6CEBE] rounded-lg hover:bg-[#F4F0E8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onNavigate('directory')}
+              className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172E6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {isAdmin ? 'Sign Out (Curator)' : 'Sign Out'}
+              Browse Universities
             </button>
           ) : (
             <button
               type="button"
-              disabled={signingIn}
-              onClick={() => signInAsCurator()}
-              className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172E6E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onNavigate('finder')}
+              className="px-4 py-2 text-xs font-medium text-white bg-[#1E3A8A] rounded-lg hover:bg-[#172E6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {signingIn ? 'Signing In…' : 'Curator Sign In'}
+              Check Eligibility
             </button>
           )}
         </div>

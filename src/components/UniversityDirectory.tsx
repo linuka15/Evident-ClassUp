@@ -109,17 +109,17 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
         catalog.universities.length === 0 ? (
           <div className="bg-white border border-[#EBE6DF] rounded-xl p-10 text-center max-w-xl mx-auto">
             <h2 className="font-display text-xl font-medium text-[#1C1917] mb-2">
-              No universities added yet
+              University directory is being updated
             </h2>
             <p className="text-sm text-[#57534E] mb-5">
-              Add Sri Lankan universities and their degree programs in the Catalog Studio.
+              Sri Lankan universities and degree programs will appear here once published.
             </p>
             <button
               type="button"
-              onClick={() => onNavigate('studio')}
+              onClick={() => onNavigate('finder')}
               className="px-4 py-2 text-xs font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] cursor-pointer"
             >
-              Add Universities
+              Back to Eligibility Finder
             </button>
           </div>
         ) : (
@@ -209,7 +209,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                       <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917]">
                         {activeUniversity.name}
                       </h2>
-                      {activeUniversity.website && (
+                      {activeUniversity.website && /^https?:\/\//i.test(activeUniversity.website) && (
                         <a
                           href={activeUniversity.website}
                           target="_blank"
