@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -181,11 +182,6 @@ async function writeCatalogDocument(
   const hasValidCreatedAt = isTimestampLike(existingData.createdAt);
   const hasOnlyAllowedKeys = Object.keys(existingData).every((k) => allowedKeys.includes(k));
   const hasNoNullValues = Object.values(existingData).every((v) => v !== null && v !== undefined);
-  const hasRemovedOptionalKey = Object.keys(existingData).some(
-    (k) =>
-      !['id', 'createdBy', 'createdAt', 'updatedAt', 'basket'].includes(k) &&
-      !(k in payload)
-  );
 
   try {
     if (
@@ -193,14 +189,19 @@ async function writeCatalogDocument(
       hasValidCreatedBy &&
       hasValidCreatedAt &&
       hasOnlyAllowedKeys &&
-      hasNoNullValues &&
-      !hasRemovedOptionalKey
+      hasNoNullValues
     ) {
       const { id: _omittedId, ...updateFields } = payload;
-      await updateDoc(docRef, {
+      const patch: Record<string, unknown> = {
         ...updateFields,
         updatedAt: serverTimestamp(),
-      });
+      };
+      for (const k of Object.keys(existingData)) {
+        if (!['id', 'createdBy', 'createdAt', 'updatedAt', 'basket'].includes(k) && !(k in payload)) {
+          patch[k] = deleteField();
+        }
+      }
+      await updateDoc(docRef, patch);
     } else {
       await setDoc(docRef, {
         ...payload,

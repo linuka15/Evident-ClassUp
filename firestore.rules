@@ -63,53 +63,42 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
     }
 
+    function isCleanExistingRecord(allowedKeys) {
+      return 'id' in existing() &&
+        'createdBy' in existing() &&
+        'createdAt' in existing() &&
+        existing().keys().hasOnly(allowedKeys);
+    }
+
     // --- Exhaustive Bounded List Validators (chunked for low expression cost) ---
     function isValidIdChunk0_4(listVal, sz) {
-      return isValidId(listVal[0]) &&
-        (sz < 2 || isValidId(listVal[1])) &&
-        (sz < 3 || isValidId(listVal[2])) &&
-        (sz < 4 || isValidId(listVal[3])) &&
-        (sz < 5 || isValidId(listVal[4]));
+      return (sz >= 5 && isValidId(listVal[0]) && isValidId(listVal[1]) && isValidId(listVal[2]) && isValidId(listVal[3]) && isValidId(listVal[4])) ||
+        (sz < 5 && isValidId(listVal[0]) && (sz < 2 || isValidId(listVal[1])) && (sz < 3 || isValidId(listVal[2])) && (sz < 4 || isValidId(listVal[3])));
     }
 
     function isValidIdChunk5_9(listVal, sz) {
-      return isValidId(listVal[5]) &&
-        (sz < 7 || isValidId(listVal[6])) &&
-        (sz < 8 || isValidId(listVal[7])) &&
-        (sz < 9 || isValidId(listVal[8])) &&
-        (sz < 10 || isValidId(listVal[9]));
+      return (sz >= 10 && isValidId(listVal[5]) && isValidId(listVal[6]) && isValidId(listVal[7]) && isValidId(listVal[8]) && isValidId(listVal[9])) ||
+        (sz < 10 && isValidId(listVal[5]) && (sz < 7 || isValidId(listVal[6])) && (sz < 8 || isValidId(listVal[7])) && (sz < 9 || isValidId(listVal[8])));
     }
 
     function isValidIdChunk10_14(listVal, sz) {
-      return isValidId(listVal[10]) &&
-        (sz < 12 || isValidId(listVal[11])) &&
-        (sz < 13 || isValidId(listVal[12])) &&
-        (sz < 14 || isValidId(listVal[13])) &&
-        (sz < 15 || isValidId(listVal[14]));
+      return (sz >= 15 && isValidId(listVal[10]) && isValidId(listVal[11]) && isValidId(listVal[12]) && isValidId(listVal[13]) && isValidId(listVal[14])) ||
+        (sz < 15 && isValidId(listVal[10]) && (sz < 12 || isValidId(listVal[11])) && (sz < 13 || isValidId(listVal[12])) && (sz < 14 || isValidId(listVal[13])));
     }
 
     function isValidIdChunk15_19(listVal, sz) {
-      return isValidId(listVal[15]) &&
-        (sz < 17 || isValidId(listVal[16])) &&
-        (sz < 18 || isValidId(listVal[17])) &&
-        (sz < 19 || isValidId(listVal[18])) &&
-        (sz < 20 || isValidId(listVal[19]));
+      return (sz >= 20 && isValidId(listVal[15]) && isValidId(listVal[16]) && isValidId(listVal[17]) && isValidId(listVal[18]) && isValidId(listVal[19])) ||
+        (sz < 20 && isValidId(listVal[15]) && (sz < 17 || isValidId(listVal[16])) && (sz < 18 || isValidId(listVal[17])) && (sz < 19 || isValidId(listVal[18])));
     }
 
     function isValidIdChunk20_24(listVal, sz) {
-      return isValidId(listVal[20]) &&
-        (sz < 22 || isValidId(listVal[21])) &&
-        (sz < 23 || isValidId(listVal[22])) &&
-        (sz < 24 || isValidId(listVal[23])) &&
-        (sz < 25 || isValidId(listVal[24]));
+      return (sz >= 25 && isValidId(listVal[20]) && isValidId(listVal[21]) && isValidId(listVal[22]) && isValidId(listVal[23]) && isValidId(listVal[24])) ||
+        (sz < 25 && isValidId(listVal[20]) && (sz < 22 || isValidId(listVal[21])) && (sz < 23 || isValidId(listVal[22])) && (sz < 24 || isValidId(listVal[23])));
     }
 
     function isValidIdChunk25_29(listVal, sz) {
-      return isValidId(listVal[25]) &&
-        (sz < 27 || isValidId(listVal[26])) &&
-        (sz < 28 || isValidId(listVal[27])) &&
-        (sz < 29 || isValidId(listVal[28])) &&
-        (sz < 30 || isValidId(listVal[29]));
+      return (sz >= 30 && isValidId(listVal[25]) && isValidId(listVal[26]) && isValidId(listVal[27]) && isValidId(listVal[28]) && isValidId(listVal[29])) ||
+        (sz < 30 && isValidId(listVal[25]) && (sz < 27 || isValidId(listVal[26])) && (sz < 28 || isValidId(listVal[27])) && (sz < 29 || isValidId(listVal[28])));
     }
 
     function isValidIdList3(listVal) {
@@ -337,9 +326,10 @@ service cloud.firestore {
         isValidId(streamId) &&
         isValidStream(incoming()) &&
         preservesImmutableProvenance(streamId) &&
-        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
-          'id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
-        ]);
+        (
+          !isCleanExistingRecord(['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'sortOrder', 'isPublished', 'updatedAt'])
+        );
       allow delete: if isAdmin() && isValidId(streamId);
     }
 
@@ -357,9 +347,10 @@ service cloud.firestore {
         isValidId(subjectId) &&
         isValidSubject(incoming()) &&
         preservesImmutableProvenance(subjectId) &&
-        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
-          'id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
-        ]);
+        (
+          !isCleanExistingRecord(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'updatedAt'])
+        );
       allow delete: if isAdmin() && isValidId(subjectId);
     }
 
@@ -377,9 +368,10 @@ service cloud.firestore {
         isValidId(universityId) &&
         isValidUniversity(incoming()) &&
         preservesImmutableProvenance(universityId) &&
-        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
-          'id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
-        ]);
+        (
+          !isCleanExistingRecord(['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'updatedAt'])
+        );
       allow delete: if isAdmin() && isValidId(universityId);
     }
 
@@ -401,9 +393,10 @@ service cloud.firestore {
         isValidId(courseId) &&
         isValidDegreeCourse(incoming()) &&
         preservesImmutableProvenance(courseId) &&
-        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
-          'id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
-        ]) &&
+        (
+          !isCleanExistingRecord(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'updatedAt'])
+        ) &&
         (
           exists(/databases/$(database)/documents/universities/$(incoming().universityId)) ||
           existsAfter(/databases/$(database)/documents/universities/$(incoming().universityId))
