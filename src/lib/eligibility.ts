@@ -7,11 +7,14 @@ import {
   EligibilityStatus,
   getBasketLabel,
   inferDefaultBasket,
+  normalizeSubjectBaskets,
   PathwayEvaluation,
   SUBJECT_BASKET_IDS,
   SubjectBasketId,
   University,
 } from '../types/catalog';
+
+export type SubjectSelectionInput = string[] | Record<SubjectBasketId, string | null>;
 
 function statusRank(status: EligibilityStatus): number {
   switch (status) {
@@ -26,17 +29,42 @@ function statusRank(status: EligibilityStatus): number {
   }
 }
 
+export function getSubjectBaskets(
+  subjectId: string,
+  subjectById: Map<string, ALSubject>
+): SubjectBasketId[] {
+  const sub = subjectById.get(subjectId);
+  if (sub) {
+    return normalizeSubjectBaskets(sub);
+  }
+  return [inferDefaultBasket({ id: subjectId })];
+}
+
 export function getSubjectBasket(
   subjectId: string,
   subjectById: Map<string, ALSubject>
 ): SubjectBasketId {
-  const sub = subjectById.get(subjectId);
-  if (sub?.basket) return sub.basket;
-  return inferDefaultBasket({ id: subjectId, code: sub?.code, name: sub?.name });
+  return getSubjectBaskets(subjectId, subjectById)[0] ?? 'basket-1';
+}
+
+export function extractSelectedSubjectIds(selection: SubjectSelectionInput): string[] {
+  if (Array.isArray(selection)) {
+    return Array.from(new Set(selection.filter(Boolean)));
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const bId of SUBJECT_BASKET_IDS) {
+    const id = selection[bId];
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
 }
 
 export function groupSelectedByBasket(
-  selectedSubjectIds: string[],
+  selection: SubjectSelectionInput,
   subjectById: Map<string, ALSubject>
 ): Record<SubjectBasketId, string | null> {
   const result: Record<SubjectBasketId, string | null> = {
@@ -44,10 +72,38 @@ export function groupSelectedByBasket(
     'basket-2': null,
     'basket-3': null,
   };
-  for (const id of selectedSubjectIds) {
-    const basket = getSubjectBasket(id, subjectById);
-    if (!result[basket]) {
-      result[basket] = id;
+
+  if (!Array.isArray(selection)) {
+    const used = new Set<string>();
+    for (const bId of SUBJECT_BASKET_IDS) {
+      const chosen = selection[bId];
+      if (chosen && !used.has(chosen)) {
+        result[bId] = chosen;
+        used.add(chosen);
+      }
+    }
+    return result;
+  }
+
+  const uniqueIds = Array.from(new Set(selection.filter(Boolean)));
+  // Assign single-basket subjects first, then multi-basket subjects to open allowed slots
+  const multiBasketIds: string[] = [];
+  for (const id of uniqueIds) {
+    const baskets = getSubjectBaskets(id, subjectById);
+    if (baskets.length === 1 && !result[baskets[0]]) {
+      result[baskets[0]] = id;
+    } else {
+      multiBasketIds.push(id);
+    }
+  }
+  for (const id of multiBasketIds) {
+    const baskets = getSubjectBaskets(id, subjectById);
+    const openAllowed = baskets.find((b) => !result[b]);
+    if (openAllowed) {
+      result[openAllowed] = id;
+    } else {
+      const anyOpen = SUBJECT_BASKET_IDS.find((b) => !result[b]);
+      if (anyOpen) result[anyOpen] = id;
     }
   }
   return result;
@@ -109,17 +165,112 @@ export function hydratePathwayToBaskets(
 }
 
 export function countTotalBasketCombinations(pathway: EligibilityPathway): number {
-  const b1 = pathway.basket1SubjectIds?.length ?? 0;
-  const b2 = pathway.basket2SubjectIds?.length ?? 0;
-  const b3 = pathway.basket3SubjectIds?.length ?? 0;
-  if (b1 === 0 || b2 === 0 || b3 === 0) return 0;
-  return b1 * b2 * b3;
+  const b1 = pathway.basket1SubjectIds ?? [];
+  const b2 = pathway.basket2SubjectIds ?? [];
+  const b3 = pathway.basket3SubjectIds ?? [];
+  if (b1.length === 0 || b2.length === 0 || b3.length === 0) return 0;
+
+  const seen = new Set<string>();
+  for (const id1 of b1) {
+    for (const id2 of b2) {
+      if (id2 === id1) continue;
+      for (const id3 of b3) {
+        if (id3 === id1 || id3 === id2) continue;
+        seen.add([id1, id2, id3].sort().join('|'));
+      }
+    }
+  }
+  return seen.size;
+}
+
+const BASKET_PERMUTATIONS: [SubjectBasketId, SubjectBasketId, SubjectBasketId][] = [
+  ['basket-1', 'basket-2', 'basket-3'],
+  ['basket-1', 'basket-3', 'basket-2'],
+  ['basket-2', 'basket-1', 'basket-3'],
+  ['basket-2', 'basket-3', 'basket-1'],
+  ['basket-3', 'basket-1', 'basket-2'],
+  ['basket-3', 'basket-2', 'basket-1'],
+];
+
+function evaluateBasketAssignment(
+  selectedByBasket: Record<SubjectBasketId, string | null>,
+  pathway: EligibilityPathway,
+  subjectById: Map<string, ALSubject>
+): BasketMatchDetail[] {
+  const buildDetails = (
+    mapping: Record<SubjectBasketId, string | null>
+  ): BasketMatchDetail[] =>
+    SUBJECT_BASKET_IDS.map((basketId) => {
+      const allowedSubjectIds = getPathwayBasketPool(pathway, basketId);
+      const chosenId = mapping[basketId];
+      if (!chosenId) {
+        return {
+          basketId,
+          selectedSubjectId: null,
+          allowedSubjectIds,
+          status: 'unselected',
+        };
+      }
+      const isMatch = allowedSubjectIds.includes(chosenId);
+      return {
+        basketId,
+        selectedSubjectId: chosenId,
+        allowedSubjectIds,
+        status: isMatch ? 'matched' : 'mismatched',
+      };
+    });
+
+  const direct = buildDetails(selectedByBasket);
+  const directMismatches = direct.filter((d) => d.status === 'mismatched').length;
+  if (directMismatches === 0) return direct;
+
+  let bestDetails = direct;
+  let bestMatched = direct.filter((d) => d.status === 'matched').length;
+  let bestSwaps = 0;
+
+  for (const perm of BASKET_PERMUTATIONS) {
+    let validPlacement = true;
+    let swaps = 0;
+    const candidate: Record<SubjectBasketId, string | null> = {
+      'basket-1': null,
+      'basket-2': null,
+      'basket-3': null,
+    };
+
+    for (let i = 0; i < 3; i++) {
+      const sourceBasket = SUBJECT_BASKET_IDS[i];
+      const targetBasket = perm[i];
+      const subId = selectedByBasket[sourceBasket];
+      if (!subId) continue;
+      const allowedBaskets = getSubjectBaskets(subId, subjectById);
+      if (!allowedBaskets.includes(targetBasket)) {
+        validPlacement = false;
+        break;
+      }
+      if (sourceBasket !== targetBasket) swaps += 1;
+      candidate[targetBasket] = subId;
+    }
+
+    if (!validPlacement) continue;
+    const details = buildDetails(candidate);
+    const matchedCount = details.filter((d) => d.status === 'matched').length;
+    if (
+      matchedCount > bestMatched ||
+      (matchedCount === bestMatched && swaps < bestSwaps)
+    ) {
+      bestDetails = details;
+      bestMatched = matchedCount;
+      bestSwaps = swaps;
+    }
+  }
+
+  return bestDetails;
 }
 
 export function evaluatePathway(
   pathway: EligibilityPathway,
   selectedStreamId: string,
-  selectedSubjectIds: string[],
+  selection: SubjectSelectionInput,
   subjectById: Map<string, ALSubject>,
   streamById?: Map<string, string>
 ): PathwayEvaluation {
@@ -128,7 +279,8 @@ export function evaluatePathway(
     pathway.streamIds.length === 0 ||
     pathway.streamIds.includes(selectedStreamId);
 
-  const selectedByBasket = groupSelectedByBasket(selectedSubjectIds, subjectById);
+  const selectedByBasket = groupSelectedByBasket(selection, subjectById);
+  const selectedSubjectIds = extractSelectedSubjectIds(selection);
 
   if (!streamAllowed) {
     const streamNames = pathway.streamIds
@@ -161,25 +313,7 @@ export function evaluatePathway(
 
   // --- 3-Basket Evaluation Mode ---
   if (hasBasketPools(pathway)) {
-    const basketDetails: BasketMatchDetail[] = SUBJECT_BASKET_IDS.map((basketId) => {
-      const allowedSubjectIds = getPathwayBasketPool(pathway, basketId);
-      const chosenId = selectedByBasket[basketId];
-      if (!chosenId) {
-        return {
-          basketId,
-          selectedSubjectId: null,
-          allowedSubjectIds,
-          status: 'unselected',
-        };
-      }
-      const isMatch = allowedSubjectIds.includes(chosenId);
-      return {
-        basketId,
-        selectedSubjectId: chosenId,
-        allowedSubjectIds,
-        status: isMatch ? 'matched' : 'mismatched',
-      };
-    });
+    const basketDetails = evaluateBasketAssignment(selectedByBasket, pathway, subjectById);
 
     const matchedDetails = basketDetails.filter((d) => d.status === 'matched');
     const unselectedDetails = basketDetails.filter((d) => d.status === 'unselected');
@@ -395,7 +529,7 @@ export function evaluatePathway(
 export function evaluateCourseEligibility(
   course: DegreeCourse,
   selectedStreamId: string,
-  selectedSubjectIds: string[],
+  selection: SubjectSelectionInput,
   subjectById: Map<string, ALSubject>,
   universityById: Map<string, University>,
   streamById?: Map<string, string>
@@ -439,7 +573,7 @@ export function evaluateCourseEligibility(
   }
 
   const evaluations = course.pathways.map((pathway) =>
-    evaluatePathway(pathway, selectedStreamId, selectedSubjectIds, subjectById, streamById)
+    evaluatePathway(pathway, selectedStreamId, selection, subjectById, streamById)
   );
 
   evaluations.sort((a, b) => {
@@ -474,11 +608,15 @@ export function generateValidCombinationsPreview(
       return [];
     }
     const results: string[] = [];
+    const seen = new Set<string>();
     for (const id1 of b1) {
       for (const id2 of b2) {
         if (id2 === id1) continue;
         for (const id3 of b3) {
           if (id3 === id1 || id3 === id2) continue;
+          const key = [id1, id2, id3].sort().join('|');
+          if (seen.has(key)) continue;
+          seen.add(key);
           const names = [id1, id2, id3].map((id) => subjectById.get(id)?.name ?? id);
           results.push(names.join(' + '));
           if (results.length >= maxSamples) return results;

@@ -9,7 +9,7 @@ import {
 import {
   ALSubject,
   AppSection,
-  getBasketLabel,
+  formatSubjectBaskets,
   SUBJECT_BASKETS,
   SubjectBasketId,
 } from '../types/catalog';
@@ -134,7 +134,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
         (sub) =>
           sub.name.toLowerCase().includes(q) ||
           sub.code.toLowerCase().includes(q) ||
-          getBasketLabel(sub.basket).toLowerCase().includes(q)
+          formatSubjectBaskets(sub.baskets).toLowerCase().includes(q)
       )
       .slice(0, 8);
   }, [catalog.subjects, subjectSearch]);
@@ -142,7 +142,8 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
   const filteredSubjects = useMemo(() => {
     const q = subjectSearch.trim().toLowerCase();
     return catalog.subjects.filter((sub) => {
-      const matchesBasket = basketFilter === 'all' || sub.basket === basketFilter;
+      const matchesBasket =
+        basketFilter === 'all' || sub.baskets.includes(basketFilter);
       const matchesQuery =
         !q ||
         sub.name.toLowerCase().includes(q) ||
@@ -502,14 +503,14 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                       onMouseDown={(e) => {
                         e.preventDefault();
                         setSubjectSearch(sub.name);
-                        setBasketFilter(sub.basket);
+                        setBasketFilter(sub.baskets[0] ?? 'all');
                         setSubjectSuggestionsOpen(false);
                       }}
                       className="w-full px-3 py-2 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <span className="font-medium text-[#1C1917]">{sub.name}</span>
                       <span className="text-[#57534E] font-mono-tabular">
-                        {sub.code} · {getBasketLabel(sub.basket)}
+                        {sub.code} · {formatSubjectBaskets(sub.baskets)}
                       </span>
                     </button>
                   ))}
@@ -582,7 +583,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                           )}
                         </td>
                         <td className="py-3.5 px-5 text-xs font-medium text-[#1E3A8A]">
-                          {getBasketLabel(sub.basket)}
+                          {formatSubjectBaskets(sub.baskets)}
                         </td>
                         <td className="py-3.5 px-5 text-xs text-[#57534E]">
                           {sub.streamIds.map((id) => streamById.get(id) ?? id).join(' · ') ||

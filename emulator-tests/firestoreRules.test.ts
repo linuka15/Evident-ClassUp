@@ -235,7 +235,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
         id: 'physics',
         name: 'Physics',
         code: '02',
-        basket: 'basket-2',
+        baskets: ['basket-2', 'basket-3'],
         streamIds: ['physical-science', 'biological-science'],
         isCommon: false,
         isPublished: true,
@@ -292,13 +292,29 @@ describe('Firestore Emulator Security Rules Tests', () => {
       .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
       .firestore();
 
-    // Subject with invalid basket
+    // Subject with empty baskets list
+    await assertFails(
+      setDoc(doc(adminDb, 'subjects', 'empty-basket-subj'), {
+        id: 'empty-basket-subj',
+        name: 'Physics',
+        code: '02',
+        baskets: [] as string[],
+        streamIds: ['physical-science'],
+        isCommon: false,
+        isPublished: true,
+        createdBy: ADMIN_UID,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    // Subject with invalid secondary basket item
     await assertFails(
       setDoc(doc(adminDb, 'subjects', 'bad-basket-subj'), {
         id: 'bad-basket-subj',
         name: 'Physics',
         code: '02',
-        basket: 'basket-4',
+        baskets: ['basket-2', 'basket-4'],
         streamIds: ['physical-science'],
         isCommon: false,
         isPublished: true,
@@ -314,7 +330,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
         id: 'bad-subj',
         name: 'Physics',
         code: '02',
-        basket: 'basket-2',
+        baskets: ['basket-2'],
         streamIds: ['physical-science', 'invalid id with spaces!'],
         isCommon: false,
         isPublished: true,

@@ -49,7 +49,7 @@
     },
     "Subject": {
       "title": "Subject",
-      "description": "A GCE A/L subject assigned to strictly one of the 3 Subject Baskets and linked to academic streams.",
+      "description": "A GCE A/L subject assigned to one or more of the 3 Subject Baskets and linked to academic streams.",
       "type": "object",
       "properties": {
         "id": {
@@ -68,10 +68,14 @@
           "minLength": 1,
           "maxLength": 20
         },
+        "baskets": {
+          "type": "array",
+          "description": "Assigned Subject Basket IDs (1 to 3 items from ['basket-1', 'basket-2', 'basket-3'])."
+        },
         "basket": {
           "type": "string",
           "enum": ["basket-1", "basket-2", "basket-3"],
-          "description": "Mutually exclusive basket assignment (one basket only per subject)."
+          "description": "Optional legacy single-basket identifier."
         },
         "streamIds": {
           "type": "array",
@@ -97,7 +101,7 @@
           "format": "date-time"
         }
       },
-      "required": ["id", "name", "code", "basket", "streamIds", "isCommon", "isPublished", "createdBy", "createdAt", "updatedAt"]
+      "required": ["id", "name", "code", "baskets", "streamIds", "isCommon", "isPublished", "createdBy", "createdAt", "updatedAt"]
     },
     "University": {
       "title": "University",

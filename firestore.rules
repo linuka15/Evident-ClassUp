@@ -229,13 +229,27 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidBasketId(val) {
+      return val in ['basket-1', 'basket-2', 'basket-3'];
+    }
+
+    function isValidBasketList3NonEmpty(listVal) {
+      return listVal is list &&
+        listVal.size() >= 1 &&
+        listVal.size() <= 3 &&
+        isValidBasketId(listVal[0]) &&
+        (listVal.size() < 2 || isValidBasketId(listVal[1])) &&
+        (listVal.size() < 3 || isValidBasketId(listVal[2]));
+    }
+
     function isValidSubject(data) {
-      return data.keys().hasAll(['id', 'name', 'code', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'code', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['id', 'name', 'code', 'baskets', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidString(data.name, 1, 100) &&
         isValidString(data.code, 1, 20) &&
-        data.basket in ['basket-1', 'basket-2', 'basket-3'] &&
+        isValidBasketList3NonEmpty(data.baskets) &&
+        (!('basket' in data) || isValidBasketId(data.basket)) &&
         isValidIdList10(data.streamIds) &&
         data.isCommon is bool &&
         data.isPublished is bool &&
@@ -330,7 +344,7 @@ service cloud.firestore {
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'basket', 'streamIds', 'isCommon', 'isPublished', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(subjectId);
     }
 

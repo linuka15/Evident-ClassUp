@@ -37,8 +37,9 @@ import {
   DegreeCourse,
   EligibilityPathway,
   FIELD_LIMITS,
-  getBasketLabel,
+  formatSubjectBaskets,
   ID_PATTERN,
+  sortBasketIds,
   StudioStep,
   SUBJECT_BASKETS,
   SubjectBasketId,
@@ -85,7 +86,7 @@ export function CatalogStudio() {
   const [subjectIdInput, setSubjectIdInput] = useState('');
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
-  const [subjectBasket, setSubjectBasket] = useState<SubjectBasketId>('basket-1');
+  const [subjectBaskets, setSubjectBaskets] = useState<SubjectBasketId[]>(['basket-1']);
   const [subjectStreamIds, setSubjectStreamIds] = useState<string[]>([]);
   const [subjectCommon, setSubjectCommon] = useState(false);
   const [subjectPublished, setSubjectPublished] = useState(true);
@@ -161,7 +162,9 @@ export function CatalogStudio() {
       'basket-3': [],
     };
     for (const sub of catalog.subjects) {
-      grouped[sub.basket].push(sub);
+      for (const bId of sub.baskets) {
+        grouped[bId].push(sub);
+      }
     }
     return grouped;
   }, [catalog.subjects]);
@@ -170,12 +173,14 @@ export function CatalogStudio() {
     const q = adminSubjectSearch.trim().toLowerCase();
     return catalog.subjects.filter((sub) => {
       const matchesBasket =
-        adminSubjectBasketFilter === 'all' || sub.basket === adminSubjectBasketFilter;
+        adminSubjectBasketFilter === 'all' ||
+        sub.baskets.includes(adminSubjectBasketFilter);
       const matchesQuery =
         !q ||
         sub.name.toLowerCase().includes(q) ||
         sub.code.toLowerCase().includes(q) ||
-        sub.id.toLowerCase().includes(q);
+        sub.id.toLowerCase().includes(q) ||
+        formatSubjectBaskets(sub.baskets).toLowerCase().includes(q);
       return matchesBasket && matchesQuery;
     });
   }, [catalog.subjects, adminSubjectBasketFilter, adminSubjectSearch]);
@@ -186,7 +191,9 @@ export function CatalogStudio() {
     return catalog.subjects
       .filter(
         (sub) =>
-          sub.name.toLowerCase().includes(q) || sub.code.toLowerCase().includes(q)
+          sub.name.toLowerCase().includes(q) ||
+          sub.code.toLowerCase().includes(q) ||
+          formatSubjectBaskets(sub.baskets).toLowerCase().includes(q)
       )
       .slice(0, 6);
   }, [catalog.subjects, adminSubjectSearch]);
@@ -300,10 +307,21 @@ export function CatalogStudio() {
     setSubjectIdInput('');
     setSubjectName('');
     setSubjectCode('');
-    setSubjectBasket('basket-1');
+    setSubjectBaskets(['basket-1']);
     setSubjectStreamIds([]);
     setSubjectCommon(false);
     setSubjectPublished(true);
+  };
+
+  const toggleSubjectBasket = (basketId: SubjectBasketId) => {
+    setSubjectBaskets((prev) => {
+      const exists = prev.includes(basketId);
+      if (exists) {
+        if (prev.length <= 1) return prev; // require at least 1 basket
+        return sortBasketIds(prev.filter((b) => b !== basketId));
+      }
+      return sortBasketIds([...prev, basketId]);
+    });
   };
 
   const handleSaveSubject = async (e: React.FormEvent) => {
@@ -318,7 +336,7 @@ export function CatalogStudio() {
           id,
           name: subjectName,
           code: subjectCode,
-          basket: subjectBasket,
+          baskets: subjectBaskets,
           streamIds: subjectStreamIds,
           isCommon: subjectCommon,
           isPublished: subjectPublished,
@@ -341,7 +359,7 @@ export function CatalogStudio() {
     setSubjectIdInput(sub.id);
     setSubjectName(sub.name);
     setSubjectCode(sub.code);
-    setSubjectBasket(sub.basket);
+    setSubjectBaskets(sub.baskets);
     setSubjectStreamIds(sub.streamIds);
     setSubjectCommon(sub.isCommon);
     setSubjectPublished(sub.isPublished);
@@ -637,11 +655,11 @@ export function CatalogStudio() {
         sortOrder,
         isPublished,
       })),
-      subjects: catalog.subjects.map(({ id, name, code, basket, streamIds, isCommon, isPublished }) => ({
+      subjects: catalog.subjects.map(({ id, name, code, baskets, streamIds, isCommon, isPublished }) => ({
         id,
         name,
         code,
-        basket,
+        baskets,
         streamIds,
         isCommon,
         isPublished,
@@ -1125,29 +1143,29 @@ export function CatalogStudio() {
               )}
             </div>
 
-            {/* Single-choice Mutually Exclusive Basket Selector */}
+            {/* Multi-Basket Selector (1 to 3 baskets) */}
             <div>
               <label className="block text-xs font-medium text-[#57534E] mb-1">
-                Assigned Basket * (One Basket Only)
+                Assigned Baskets * (1 or more)
               </label>
               <p className="text-[11px] text-[#78716C] mb-2">
-                Each subject must belong to exactly one Basket out of the 3 Baskets.
+                Select one or more Baskets this subject belongs to. Students can only select a multi-basket subject once across their 3 picks.
               </p>
               <div className="grid grid-cols-3 gap-2">
                 {SUBJECT_BASKETS.map((b) => {
-                  const selected = subjectBasket === b.id;
+                  const selected = subjectBaskets.includes(b.id);
                   return (
                     <button
                       key={b.id}
                       type="button"
-                      onClick={() => setSubjectBasket(b.id)}
+                      onClick={() => toggleSubjectBasket(b.id)}
                       className={`px-3 py-2 text-xs font-medium rounded-lg border text-center cursor-pointer transition-colors ${
                         selected
                           ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
                           : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF] hover:border-[#D6CEBE]'
                       }`}
                     >
-                      {b.label}
+                      {b.label} {selected ? '✓' : ''}
                     </button>
                   );
                 })}
@@ -1280,7 +1298,7 @@ export function CatalogStudio() {
                         >
                           <span className="font-medium text-[#1C1917]">{sub.name}</span>
                           <span className="text-[#57534E] font-mono-tabular">
-                            {sub.code} · {getBasketLabel(sub.basket)}
+                            {sub.code} · {formatSubjectBaskets(sub.baskets)}
                           </span>
                         </button>
                       ))}
@@ -1335,7 +1353,7 @@ export function CatalogStudio() {
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-semibold text-[#1E3A8A]">
-                          {getBasketLabel(sub.basket)}
+                          {formatSubjectBaskets(sub.baskets)}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-tabular">{sub.id}</span>

@@ -13,8 +13,12 @@ describe('Firestore Security Rules & Project Audit', () => {
     assert.match(rules, /allow update: if false;/);
   });
 
-  it('enforces single mutually exclusive basket on subjects and all 3 baskets on pathways', () => {
-    assert.match(rules, /data\.basket in \['basket-1', 'basket-2', 'basket-3'\]/);
+  it('enforces multi-basket list (1..3 valid baskets) on subjects and all 3 baskets on pathways', () => {
+    assert.match(rules, /isValidBasketList3NonEmpty\(data\.baskets\)/);
+    assert.match(rules, /val in \['basket-1', 'basket-2', 'basket-3'\]/);
+    assert.ok(rules.includes('isValidBasketId(listVal[0])'));
+    assert.ok(rules.includes('isValidBasketId(listVal[1])'));
+    assert.ok(rules.includes('isValidBasketId(listVal[2])'));
     assert.match(rules, /isValidIdList30NonEmpty\(p\.basket1SubjectIds\)/);
     assert.match(rules, /isValidIdList30NonEmpty\(p\.basket2SubjectIds\)/);
     assert.match(rules, /isValidIdList30NonEmpty\(p\.basket3SubjectIds\)/);

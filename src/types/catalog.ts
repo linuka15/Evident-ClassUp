@@ -40,6 +40,16 @@ export function getBasketLabel(basketId: SubjectBasketId): string {
   return SUBJECT_BASKETS.find((b) => b.id === basketId)?.label ?? 'Basket 1';
 }
 
+export function sortBasketIds(ids: Iterable<SubjectBasketId>): SubjectBasketId[] {
+  const set = new Set(ids);
+  return SUBJECT_BASKET_IDS.filter((id) => set.has(id));
+}
+
+export function formatSubjectBaskets(baskets: SubjectBasketId[]): string {
+  const sorted = sortBasketIds(baskets);
+  return sorted.map((b) => getBasketLabel(b)).join(', ');
+}
+
 const DEFAULT_BASKET_MAP: Record<string, SubjectBasketId> = {
   // Basket 1
   'combined-mathematics': 'basket-1',
@@ -88,6 +98,25 @@ export function inferDefaultBasket(subject: {
     hash = (hash + seed.charCodeAt(i)) % 3;
   }
   return SUBJECT_BASKET_IDS[hash] ?? 'basket-1';
+}
+
+export function normalizeSubjectBaskets(raw: {
+  baskets?: unknown;
+  basket?: unknown;
+  id?: string;
+  code?: string;
+  name?: string;
+}): SubjectBasketId[] {
+  if (Array.isArray(raw.baskets)) {
+    const valid = raw.baskets.filter(isSubjectBasketId);
+    if (valid.length > 0) {
+      return sortBasketIds(valid);
+    }
+  }
+  if (isSubjectBasketId(raw.basket)) {
+    return [raw.basket];
+  }
+  return [inferDefaultBasket(raw)];
 }
 
 export const FIELD_LIMITS = {
@@ -149,7 +178,8 @@ export interface ALSubject {
   id: string;
   name: string;
   code: string;
-  basket: SubjectBasketId;
+  baskets: SubjectBasketId[];
+  basket?: SubjectBasketId;
   streamIds: string[];
   isCommon: boolean;
   isPublished: boolean;

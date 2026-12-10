@@ -20,8 +20,9 @@ import {
   EligibilityPathway,
   FIELD_LIMITS,
   ID_PATTERN,
-  inferDefaultBasket,
   isSubjectBasketId,
+  normalizeSubjectBaskets,
+  sortBasketIds,
   University,
 } from '../types/catalog';
 import { hydratePathwayToBaskets } from './eligibility';
@@ -146,7 +147,7 @@ export async function fetchCatalogData(isAdmin: boolean): Promise<CatalogData> {
 
   const subjects: ALSubject[] = rawSubjects.map((sub) => ({
     ...sub,
-    basket: isSubjectBasketId(sub.basket) ? sub.basket : inferDefaultBasket(sub),
+    baskets: normalizeSubjectBaskets(sub),
   }));
 
   streams.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
@@ -226,8 +227,10 @@ export async function saveSubject(
   const name = trimTo(input.name, FIELD_LIMITS.subjectNameMax);
   const code = trimTo(input.code, FIELD_LIMITS.subjectCodeMax);
   if (!name || !code) throw new Error('Subject name and code are required.');
-  if (!isSubjectBasketId(input.basket)) {
-    throw new Error('Each subject must belong to exactly one Basket (Basket 1, Basket 2, or Basket 3).');
+
+  const baskets = sortBasketIds((input.baskets ?? []).filter(isSubjectBasketId));
+  if (baskets.length === 0) {
+    throw new Error('Each subject must belong to at least one Basket (Basket 1, Basket 2, or Basket 3).');
   }
 
   const streamIds = normalizeIdList(input.streamIds, FIELD_LIMITS.subjectStreamsMax);
@@ -236,7 +239,7 @@ export async function saveSubject(
     id,
     name,
     code,
-    basket: input.basket,
+    baskets,
     streamIds,
     isCommon: Boolean(input.isCommon),
     isPublished: Boolean(input.isPublished),
@@ -263,7 +266,7 @@ export async function saveSubject(
       await updateDoc(doc(db, 'subjects', id), {
         name: payload.name,
         code: payload.code,
-        basket: payload.basket,
+        baskets: payload.baskets,
         streamIds: payload.streamIds,
         isCommon: payload.isCommon,
         isPublished: payload.isPublished,
@@ -471,12 +474,12 @@ export async function importCatalogBundle(
 
   for (const sub of bundle.subjects ?? []) {
     const id = assertValidId(sub.id, 'Subject');
-    const basket = isSubjectBasketId(sub.basket) ? sub.basket : inferDefaultBasket(sub);
+    const baskets = normalizeSubjectBaskets(sub);
     const normalizedSub: ALSubject = {
       id,
       name: trimTo(sub.name, FIELD_LIMITS.subjectNameMax),
       code: trimTo(sub.code, FIELD_LIMITS.subjectCodeMax),
-      basket,
+      baskets,
       streamIds: normalizeIdList(sub.streamIds, FIELD_LIMITS.subjectStreamsMax),
       isCommon: Boolean(sub.isCommon),
       isPublished: sub.isPublished ?? true,

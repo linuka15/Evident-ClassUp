@@ -21,6 +21,7 @@ import {
   ALSubject,
   AppSection,
   CourseMatchResult,
+  formatSubjectBaskets,
   getBasketLabel,
   SUBJECT_BASKETS,
   SUBJECT_BASKET_IDS,
@@ -74,6 +75,15 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     return map;
   }, [catalog.streams]);
 
+  const selectedBasketOfSubject = useMemo(() => {
+    const map = new Map<string, SubjectBasketId>();
+    for (const bId of SUBJECT_BASKET_IDS) {
+      const subId = selectedByBasket[bId];
+      if (subId) map.set(subId, bId);
+    }
+    return map;
+  }, [selectedByBasket]);
+
   const selectedSubjectIds = useMemo(
     () =>
       SUBJECT_BASKET_IDS.map((bId) => selectedByBasket[bId]).filter((id): id is string =>
@@ -98,7 +108,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
         (s) =>
           s.name.toLowerCase().includes(term) ||
           s.code.toLowerCase().includes(term) ||
-          getBasketLabel(s.basket).toLowerCase().includes(term)
+          formatSubjectBaskets(s.baskets).toLowerCase().includes(term)
       )
       .sort((a, b) => {
         const aStarts = a.name.toLowerCase().startsWith(term) ? 0 : 1;
@@ -112,7 +122,8 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
   const visibleSubjects = useMemo(() => {
     const term = subjectSearch.trim().toLowerCase();
     return catalog.subjects.filter((subject) => {
-      const matchesBasket = activeBasketTab === 'all' || subject.basket === activeBasketTab;
+      const matchesBasket =
+        activeBasketTab === 'all' || subject.baskets.includes(activeBasketTab);
       const matchesStream =
         showAllStreamSubjects ||
         selectedStreamId === 'all' ||
@@ -129,9 +140,30 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
   const selectSubjectInBasket = (subject: ALSubject, fromSuggestion = false) => {
     setMandatoryWarning(false);
     setSelectedByBasket((prev) => {
-      const currentlySelected = prev[subject.basket] === subject.id;
-      const nextValue = currentlySelected && !fromSuggestion ? null : subject.id;
-      const next = { ...prev, [subject.basket]: nextValue };
+      const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
+        (bId) => prev[bId] === subject.id
+      );
+
+      const targetBasket: SubjectBasketId =
+        activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)
+          ? activeBasketTab
+          : currentBasketForSubject ??
+            subject.baskets.find((bId) => !prev[bId]) ??
+            subject.baskets[0] ??
+            'basket-1';
+
+      // Prevent picking the same multi-basket subject into a second basket
+      if (currentBasketForSubject && currentBasketForSubject !== targetBasket) {
+        return prev;
+      }
+
+      const alreadyInTarget = currentBasketForSubject === targetBasket;
+      if (alreadyInTarget && fromSuggestion) {
+        return prev;
+      }
+
+      const nextValue = alreadyInTarget ? null : subject.id;
+      const next = { ...prev, [targetBasket]: nextValue };
 
       // Auto-advance to next unselected basket if choosing from a single basket tab
       if (nextValue && activeBasketTab !== 'all') {
@@ -181,7 +213,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
       evaluateCourseEligibility(
         course,
         selectedStreamId,
-        selectedSubjectIds,
+        selectedByBasket,
         subjectById,
         universityById,
         streamById
@@ -190,7 +222,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
   }, [
     catalog.courses,
     selectedStreamId,
-    selectedSubjectIds,
+    selectedByBasket,
     subjectById,
     universityById,
     streamById,
@@ -574,31 +606,37 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       </div>
                     ) : (
                       subjectSuggestions.map((sub) => {
-                        const isChosen = selectedByBasket[sub.basket] === sub.id;
+                        const chosenBasket = selectedBasketOfSubject.get(sub.id);
+                        const isChosen = Boolean(chosenBasket);
                         return (
                           <button
                             key={sub.id}
                             type="button"
                             role="option"
+                            disabled={isChosen}
                             aria-selected={isChosen}
                             onMouseDown={(e) => {
                               e.preventDefault();
-                              selectSubjectInBasket(sub, true);
+                              if (!isChosen) selectSubjectInBasket(sub, true);
                             }}
-                            className="w-full px-3 py-2 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between gap-2 cursor-pointer"
+                            className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 ${
+                              isChosen
+                                ? 'bg-[#FBF9F5] opacity-75 cursor-not-allowed'
+                                : 'hover:bg-[#FBF9F5] cursor-pointer'
+                            }`}
                           >
                             <div className="min-w-0">
                               <p className="font-medium text-[#1C1917] truncate">
                                 {sub.name}
                               </p>
                               <p className="text-[11px] text-[#57534E] font-mono-tabular">
-                                Code {sub.code} · {getBasketLabel(sub.basket)}
+                                Code {sub.code} · {formatSubjectBaskets(sub.baskets)}
                               </p>
                             </div>
-                            {isChosen ? (
+                            {chosenBasket ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#14532D] shrink-0">
                                 <Check className="w-3.5 h-3.5" />
-                                Selected
+                                Selected in {getBasketLabel(chosenBasket)}
                               </span>
                             ) : (
                               <span className="text-[11px] text-[#1E3A8A] font-medium shrink-0">
@@ -673,33 +711,61 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                   </p>
                 ) : (
                   visibleSubjects.map((subject) => {
-                    const isSelected = selectedByBasket[subject.basket] === subject.id;
+                    const chosenBasket = selectedBasketOfSubject.get(subject.id);
+                    const isSelectedHere =
+                      activeBasketTab === 'all'
+                        ? Boolean(chosenBasket)
+                        : chosenBasket === activeBasketTab;
+                    const isLockedElsewhere =
+                      Boolean(chosenBasket) &&
+                      activeBasketTab !== 'all' &&
+                      chosenBasket !== activeBasketTab;
+
                     return (
                       <button
                         key={subject.id}
                         type="button"
+                        disabled={isLockedElsewhere}
                         onClick={() => selectSubjectInBasket(subject)}
-                        className={`w-full min-h-[40px] px-3 py-2 rounded-lg border text-left text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                            : 'bg-white text-[#1C1917] border-[#EBE6DF] hover:bg-[#FBF9F5] hover:border-[#D6CEBE]'
+                        className={`w-full min-h-[40px] px-3 py-2 rounded-lg border text-left text-sm flex items-center justify-between gap-2 transition-colors ${
+                          isSelectedHere
+                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] cursor-pointer'
+                            : isLockedElsewhere
+                            ? 'bg-[#FBF9F5] text-[#78716C] border-dashed border-[#D6CEBE] opacity-75 cursor-not-allowed'
+                            : 'bg-white text-[#1C1917] border-[#EBE6DF] hover:bg-[#FBF9F5] hover:border-[#D6CEBE] cursor-pointer'
                         }`}
                       >
                         <div className="min-w-0">
                           <span className="truncate block font-medium">{subject.name}</span>
-                          {activeBasketTab === 'all' && (
+                          {isLockedElsewhere && chosenBasket ? (
+                            <span className="text-[11px] text-[#B45309] block">
+                              Already selected in {getBasketLabel(chosenBasket)}
+                            </span>
+                          ) : activeBasketTab === 'all' ? (
                             <span
-                              className={`text-[11px] ${
-                                isSelected ? 'text-white/80' : 'text-[#78716C]'
+                              className={`text-[11px] block ${
+                                isSelectedHere ? 'text-white/80' : 'text-[#78716C]'
                               }`}
                             >
-                              {getBasketLabel(subject.basket)}
+                              {formatSubjectBaskets(subject.baskets)}
+                              {chosenBasket ? ` · Selected in ${getBasketLabel(chosenBasket)}` : ''}
                             </span>
-                          )}
+                          ) : subject.baskets.length > 1 ? (
+                            <span
+                              className={`text-[11px] block ${
+                                isSelectedHere ? 'text-white/80' : 'text-[#78716C]'
+                              }`}
+                            >
+                              Also in{' '}
+                              {formatSubjectBaskets(
+                                subject.baskets.filter((b) => b !== activeBasketTab)
+                              )}
+                            </span>
+                          ) : null}
                         </div>
                         <span
                           className={`font-mono-tabular text-xs shrink-0 ${
-                            isSelected ? 'text-white/80' : 'text-[#78716C]'
+                            isSelectedHere ? 'text-white/80' : 'text-[#78716C]'
                           }`}
                         >
                           {subject.code}

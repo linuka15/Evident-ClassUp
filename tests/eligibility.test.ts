@@ -5,25 +5,26 @@ import {
   evaluateCourseEligibility,
   evaluatePathway,
   generateValidCombinationsPreview,
+  groupSelectedByBasket,
   hydratePathwayToBaskets,
 } from '../src/lib/eligibility.ts';
-import type { ALSubject, DegreeCourse, University } from '../src/types/catalog.ts';
+import type { ALSubject, DegreeCourse, EligibilityPathway, University } from '../src/types/catalog.ts';
 
 const subjects: ALSubject[] = [
   // Basket 1
-  { id: 'combined-mathematics', name: 'Combined Mathematics', code: '01', basket: 'basket-1', streamIds: ['physical-science'], isCommon: false, isPublished: true },
-  { id: 'higher-mathematics', name: 'Higher Mathematics', code: '07', basket: 'basket-1', streamIds: ['physical-science'], isCommon: false, isPublished: true },
-  { id: 'biology', name: 'Biology', code: '09', basket: 'basket-1', streamIds: ['biological-science'], isCommon: false, isPublished: true },
-  { id: 'accounting', name: 'Accounting', code: '33', basket: 'basket-1', streamIds: ['commerce'], isCommon: false, isPublished: true },
-  // Basket 2
-  { id: 'physics', name: 'Physics', code: '02', basket: 'basket-2', streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
-  { id: 'business-studies', name: 'Business Studies', code: '32', basket: 'basket-2', streamIds: ['commerce'], isCommon: false, isPublished: true },
-  { id: 'geography', name: 'Geography', code: '22', basket: 'basket-2', streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
+  { id: 'combined-mathematics', name: 'Combined Mathematics', code: '01', baskets: ['basket-1'], streamIds: ['physical-science'], isCommon: false, isPublished: true },
+  { id: 'higher-mathematics', name: 'Higher Mathematics', code: '07', baskets: ['basket-1'], streamIds: ['physical-science'], isCommon: false, isPublished: true },
+  { id: 'biology', name: 'Biology', code: '09', baskets: ['basket-1'], streamIds: ['biological-science'], isCommon: false, isPublished: true },
+  { id: 'accounting', name: 'Accounting', code: '33', baskets: ['basket-1'], streamIds: ['commerce'], isCommon: false, isPublished: true },
+  // Basket 2 (and multi-basket subjects)
+  { id: 'physics', name: 'Physics', code: '02', baskets: ['basket-2'], streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
+  { id: 'business-studies', name: 'Business Studies', code: '32', baskets: ['basket-2'], streamIds: ['commerce'], isCommon: false, isPublished: true },
+  { id: 'geography', name: 'Geography', code: '22', baskets: ['basket-2', 'basket-3'], streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
   // Basket 3
-  { id: 'chemistry', name: 'Chemistry', code: '03', basket: 'basket-3', streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
-  { id: 'ict', name: 'Information & Communication Technology', code: '20', basket: 'basket-3', streamIds: ['physical-science', 'commerce', 'arts'], isCommon: true, isPublished: true },
-  { id: 'economics', name: 'Economics', code: '21', basket: 'basket-3', streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
-  { id: 'business-statistics', name: 'Business Statistics', code: '31', basket: 'basket-3', streamIds: ['commerce'], isCommon: false, isPublished: true },
+  { id: 'chemistry', name: 'Chemistry', code: '03', baskets: ['basket-3'], streamIds: ['physical-science', 'biological-science'], isCommon: false, isPublished: true },
+  { id: 'ict', name: 'Information & Communication Technology', code: '20', baskets: ['basket-2', 'basket-3'], streamIds: ['physical-science', 'commerce', 'arts'], isCommon: true, isPublished: true },
+  { id: 'economics', name: 'Economics', code: '21', baskets: ['basket-3'], streamIds: ['commerce', 'arts'], isCommon: false, isPublished: true },
+  { id: 'business-statistics', name: 'Business Statistics', code: '31', baskets: ['basket-3'], streamIds: ['commerce'], isCommon: false, isPublished: true },
 ];
 
 const subjectById = new Map(subjects.map((s) => [s.id, s]));
@@ -201,8 +202,8 @@ describe('Local Sri Lankan A/L 3-Basket Eligibility Matching Engine', () => {
       subjectById
     );
     assert.deepEqual(hydrated.basket1SubjectIds, ['combined-mathematics']);
-    assert.deepEqual(hydrated.basket2SubjectIds, ['physics']);
-    assert.deepEqual(hydrated.basket3SubjectIds, ['chemistry', 'ict']);
+    assert.deepEqual(hydrated.basket2SubjectIds, ['physics', 'ict']);
+    assert.deepEqual(hydrated.basket3SubjectIds, ['chemistry']);
   });
 
   it('generates 3-basket combination previews up to maxSamples', () => {
@@ -238,4 +239,63 @@ describe('Local Sri Lankan A/L 3-Basket Eligibility Matching Engine', () => {
     );
     assert.equal(ev.status, 'eligible');
   });
+
+  it('prevents the same multi-basket subject from occupying multiple baskets in groupSelectedByBasket', () => {
+    const groupedFromMap = groupSelectedByBasket(
+      {
+        'basket-1': 'accounting',
+        'basket-2': 'ict',
+        'basket-3': 'ict',
+      },
+      subjectById
+    );
+    assert.deepEqual(groupedFromMap, {
+      'basket-1': 'accounting',
+      'basket-2': 'ict',
+      'basket-3': null,
+    });
+
+    const groupedFromArray = groupSelectedByBasket(
+      ['combined-mathematics', 'ict', 'ict', 'physics'],
+      subjectById
+    );
+    assert.deepEqual(groupedFromArray, {
+      'basket-1': 'combined-mathematics',
+      'basket-2': 'physics',
+      'basket-3': 'ict',
+    });
+  });
+
+  it('matches multi-basket subjects across allowed basket permutations without requiring slot order parity', () => {
+    const res = evaluateCourseEligibility(
+      multiPathwayComputingCourse,
+      'commerce',
+      {
+        'basket-1': 'accounting',
+        'basket-2': 'ict', // ICT selected in Basket 2, Geography selected in Basket 3
+        'basket-3': 'geography',
+      },
+      subjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(res.status, 'eligible');
+    assert.equal(res.bestPathway?.pathway.label, 'Commerce Multi-Subject Basket Pathway');
+  });
+
+  it('deduplicates self-repeats and reordered triples in multi-basket combination counts and previews', () => {
+    const overlappingPathway: EligibilityPathway = {
+      label: 'Overlapping ICT & Geography',
+      streamIds: ['commerce'],
+      basket1SubjectIds: ['accounting'],
+      basket2SubjectIds: ['ict', 'geography'],
+      basket3SubjectIds: ['ict', 'geography'],
+    };
+    assert.equal(countTotalBasketCombinations(overlappingPathway), 1);
+    assert.deepEqual(
+      generateValidCombinationsPreview(overlappingPathway, subjectById, 10),
+      ['Accounting + Information & Communication Technology + Geography']
+    );
+  });
 });
+
