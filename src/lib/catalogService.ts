@@ -221,6 +221,19 @@ async function writeCatalogDocument(
         (p.basket3SubjectIds?.length ?? 0),
       0
     );
+    const allPathwayIdsValid = pathways.every(
+      (p) =>
+        typeof p.label === 'string' &&
+        p.label.length >= 1 &&
+        p.label.length <= FIELD_LIMITS.pathwayLabelMax &&
+        (p.streamIds ?? []).every((sid) => ID_PATTERN.test(sid) && sid.length <= FIELD_LIMITS.idMax) &&
+        (p.basket1SubjectIds ?? []).length >= 1 &&
+        (p.basket2SubjectIds ?? []).length >= 1 &&
+        (p.basket3SubjectIds ?? []).length >= 1 &&
+        [...(p.basket1SubjectIds ?? []), ...(p.basket2SubjectIds ?? []), ...(p.basket3SubjectIds ?? [])].every(
+          (sid) => ID_PATTERN.test(sid) && sid.length <= FIELD_LIMITS.idMax
+        )
+    );
     handleFirestoreError(error, OperationType.UPDATE, path, {
       writeMode: useUpdateDoc ? 'updateDoc' : 'setDoc',
       hasValidId,
@@ -232,6 +245,9 @@ async function writeCatalogDocument(
       payloadKeys: Object.keys(payload),
       pathwayCount: pathways.length,
       totalPathwayIds,
+      allPathwayIdsValid,
+      universityId: typeof payload.universityId === 'string' ? payload.universityId : null,
+      durationType: payload.durationYears === undefined ? 'omitted' : typeof payload.durationYears,
     });
   }
 }
@@ -554,18 +570,22 @@ export async function importCatalogBundle(
     ops.push({ col: 'courses', id, data: courseData });
   }
 
-  // Commit in chunks of 400 (keeping universities before courses across chunks)
+  // Commit streams, subjects, and universities first so exists(/universities/...) succeeds on all course writes
+  const baseOps = ops.filter((op) => op.col !== 'courses');
+  const courseOps = ops.filter((op) => op.col === 'courses');
   const chunkSize = 400;
-  for (let i = 0; i < ops.length; i += chunkSize) {
-    const chunk = ops.slice(i, i + chunkSize);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.set(doc(db, op.col, op.id), op.data);
-    }
-    try {
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'batch-import');
+  for (const group of [baseOps, courseOps]) {
+    for (let i = 0; i < group.length; i += chunkSize) {
+      const chunk = group.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        batch.set(doc(db, op.col, op.id), op.data);
+      }
+      try {
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'batch-import');
+      }
     }
   }
 
