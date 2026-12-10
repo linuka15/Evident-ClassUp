@@ -109,6 +109,111 @@ function buildValidatedPathways(
   });
 }
 
+const STREAM_KEYS = ['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
+const SUBJECT_KEYS = ['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
+const UNIVERSITY_KEYS = ['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
+const COURSE_KEYS = ['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
+
+function isTimestampLike(val: unknown): boolean {
+  return Boolean(
+    val && typeof val === 'object' && typeof (val as { toMillis?: unknown }).toMillis === 'function'
+  );
+}
+
+async function writeCatalogDocument(
+  colName: string,
+  id: string,
+  payload: Record<string, unknown>,
+  allowedKeys: string[],
+  uid: string,
+  isNew: boolean
+): Promise<void> {
+  const docRef = doc(db, colName, id);
+  const path = `${colName}/${id}`;
+
+  if (isNew) {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      throw new Error(
+        `A ${colName.slice(0, -1)} with ID "${id}" already exists. Edit the existing record or choose a different Document ID.`
+      );
+    }
+    try {
+      await setDoc(docRef, {
+        ...payload,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+    return;
+  }
+
+  let existingSnap;
+  try {
+    existingSnap = await getDoc(docRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+
+  if (!existingSnap.exists()) {
+    try {
+      await setDoc(docRef, {
+        ...payload,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+    return;
+  }
+
+  const existingData = existingSnap.data() as Record<string, unknown>;
+  const hasValidId = existingData.id === id;
+  const hasValidCreatedBy =
+    typeof existingData.createdBy === 'string' &&
+    existingData.createdBy.length >= 1 &&
+    existingData.createdBy.length <= 128;
+  const hasValidCreatedAt = isTimestampLike(existingData.createdAt);
+  const hasOnlyAllowedKeys = Object.keys(existingData).every((k) => allowedKeys.includes(k));
+  const hasNoNullValues = Object.values(existingData).every((v) => v !== null && v !== undefined);
+  const hasRemovedOptionalKey = Object.keys(existingData).some(
+    (k) =>
+      !['id', 'createdBy', 'createdAt', 'updatedAt', 'basket'].includes(k) &&
+      !(k in payload)
+  );
+
+  try {
+    if (
+      hasValidId &&
+      hasValidCreatedBy &&
+      hasValidCreatedAt &&
+      hasOnlyAllowedKeys &&
+      hasNoNullValues &&
+      !hasRemovedOptionalKey
+    ) {
+      const { id: _omittedId, ...updateFields } = payload;
+      await updateDoc(docRef, {
+        ...updateFields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        ...payload,
+        createdBy: hasValidCreatedBy ? existingData.createdBy : uid,
+        createdAt: hasValidCreatedAt ? existingData.createdAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function checkIsAdminUser(
   uid: string,
   email: string | null,
@@ -177,36 +282,7 @@ export async function saveStream(
     isPublished: Boolean(input.isPublished),
   };
 
-  const path = `streams/${id}`;
-  if (isNew) {
-    const existingSnap = await getDoc(doc(db, 'streams', id));
-    if (existingSnap.exists()) {
-      throw new Error(
-        `A stream with ID "${id}" already exists. Edit the existing stream or choose a different Document ID.`
-      );
-    }
-  }
-  try {
-    if (isNew) {
-      await setDoc(doc(db, 'streams', id), {
-        ...payload,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(doc(db, 'streams', id), {
-        name: payload.name,
-        code: payload.code,
-        description: payload.description,
-        sortOrder: payload.sortOrder,
-        isPublished: payload.isPublished,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
-  }
+  await writeCatalogDocument('streams', id, payload, STREAM_KEYS, uid, isNew);
 }
 
 export async function removeStream(id: string): Promise<void> {
@@ -245,37 +321,7 @@ export async function saveSubject(
     isPublished: Boolean(input.isPublished),
   };
 
-  const path = `subjects/${id}`;
-  if (isNew) {
-    const existingSnap = await getDoc(doc(db, 'subjects', id));
-    if (existingSnap.exists()) {
-      throw new Error(
-        `A subject with ID "${id}" already exists. Edit the existing subject or choose a different Document ID.`
-      );
-    }
-  }
-  try {
-    if (isNew) {
-      await setDoc(doc(db, 'subjects', id), {
-        ...payload,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(doc(db, 'subjects', id), {
-        name: payload.name,
-        code: payload.code,
-        baskets: payload.baskets,
-        streamIds: payload.streamIds,
-        isCommon: payload.isCommon,
-        isPublished: payload.isPublished,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
-  }
+  await writeCatalogDocument('subjects', id, payload, SUBJECT_KEYS, uid, isNew);
 }
 
 export async function removeSubject(id: string): Promise<void> {
@@ -318,40 +364,7 @@ export async function saveUniversity(
     isPublished: Boolean(input.isPublished),
   };
 
-  const path = `universities/${id}`;
-  if (isNew) {
-    const existingSnap = await getDoc(doc(db, 'universities', id));
-    if (existingSnap.exists()) {
-      throw new Error(
-        `A university with ID "${id}" already exists. Edit the existing university or choose a different Document ID.`
-      );
-    }
-  }
-  try {
-    if (isNew) {
-      await setDoc(doc(db, 'universities', id), {
-        ...payload,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(doc(db, 'universities', id), {
-        name: payload.name,
-        shortCode: payload.shortCode,
-        city: payload.city,
-        province: payload.province,
-        type: payload.type,
-        faculties: payload.faculties,
-        website: payload.website,
-        notes: payload.notes,
-        isPublished: payload.isPublished,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
-  }
+  await writeCatalogDocument('universities', id, payload, UNIVERSITY_KEYS, uid, isNew);
 }
 
 export async function removeUniversity(id: string): Promise<void> {
@@ -396,39 +409,13 @@ export async function saveCourse(
     payload.durationYears = input.durationYears;
   }
 
-  const path = `courses/${id}`;
   const uniSnap = await getDoc(doc(db, 'universities', universityId));
   if (!uniSnap.exists()) {
     throw new Error(
       `Referenced university "${universityId}" was not found in Firestore. Please save or select a valid university in Step 03 first.`
     );
   }
-  if (isNew) {
-    const existingSnap = await getDoc(doc(db, 'courses', id));
-    if (existingSnap.exists()) {
-      throw new Error(
-        `A degree course with ID "${id}" already exists. Edit the existing course or enter a unique Document ID.`
-      );
-    }
-  }
-  try {
-    if (isNew) {
-      await setDoc(doc(db, 'courses', id), {
-        ...payload,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      const { id: _omittedId, ...updateFields } = payload;
-      await updateDoc(doc(db, 'courses', id), {
-        ...updateFields,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
-  }
+  await writeCatalogDocument('courses', id, payload, COURSE_KEYS, uid, isNew);
 }
 
 export async function removeCourse(id: string): Promise<void> {

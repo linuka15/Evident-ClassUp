@@ -429,5 +429,30 @@ describe('Firestore Emulator Security Rules Tests', () => {
         updatedAt: serverTimestamp(),
       })
     );
+
+    // Admin repairing a legacy course doc missing id/createdBy/createdAt and containing a deprecated field
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'courses', 'legacy-cmb-course'), {
+        name: 'Legacy Physical Science',
+        courseCode: '013',
+        universityId: 'uom',
+        allowedStreamIds: ['physical-science'],
+        legacyField: 'old-value',
+        pathways: [
+          {
+            label: 'Legacy Core',
+            streamIds: ['physical-science'],
+            basket1SubjectIds: ['combined-mathematics'],
+            basket2SubjectIds: ['physics'],
+            basket3SubjectIds: ['chemistry'],
+          },
+        ],
+        isPublished: true,
+      });
+    });
+
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'courses', 'legacy-cmb-course'), buildValidCourse('legacy-cmb-course', 'uom', ADMIN_UID))
+    );
   });
 });

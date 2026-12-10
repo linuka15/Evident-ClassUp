@@ -46,6 +46,23 @@ service cloud.firestore {
       return url is string && (url == '' || (url.size() <= 250 && url.matches('^https?://.*')));
     }
 
+    function isValidCreatedByValue(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    function preservesImmutableProvenance(docId) {
+      return incoming().id == docId &&
+        (
+          ('createdBy' in existing() && isValidCreatedByValue(existing().createdBy) && incoming().createdBy == existing().createdBy) ||
+          (!('createdBy' in existing() && isValidCreatedByValue(existing().createdBy)) && incoming().createdBy == request.auth.uid)
+        ) &&
+        (
+          ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
+          (!('createdAt' in existing() && existing().createdAt is timestamp) && incoming().createdAt == request.time)
+        ) &&
+        incoming().updatedAt == request.time;
+    }
+
     // --- Exhaustive Bounded List Validators (chunked for low expression cost) ---
     function isValidIdChunk0_4(listVal, sz) {
       return isValidId(listVal[0]) &&
@@ -319,11 +336,10 @@ service cloud.firestore {
       allow update: if isAdmin() &&
         isValidId(streamId) &&
         isValidStream(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'sortOrder', 'isPublished', 'updatedAt']);
+        preservesImmutableProvenance(streamId) &&
+        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
+          'id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]);
       allow delete: if isAdmin() && isValidId(streamId);
     }
 
@@ -340,11 +356,10 @@ service cloud.firestore {
       allow update: if isAdmin() &&
         isValidId(subjectId) &&
         isValidSubject(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'updatedAt']);
+        preservesImmutableProvenance(subjectId) &&
+        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
+          'id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]);
       allow delete: if isAdmin() && isValidId(subjectId);
     }
 
@@ -361,11 +376,10 @@ service cloud.firestore {
       allow update: if isAdmin() &&
         isValidId(universityId) &&
         isValidUniversity(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'updatedAt']);
+        preservesImmutableProvenance(universityId) &&
+        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
+          'id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]);
       allow delete: if isAdmin() && isValidId(universityId);
     }
 
@@ -386,11 +400,10 @@ service cloud.firestore {
       allow update: if isAdmin() &&
         isValidId(courseId) &&
         isValidDegreeCourse(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().createdBy == existing().createdBy &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'updatedAt']) &&
+        preservesImmutableProvenance(courseId) &&
+        incoming().diff(existing()).addedKeys().union(incoming().diff(existing()).changedKeys()).hasOnly([
+          'id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
         (
           exists(/databases/$(database)/documents/universities/$(incoming().universityId)) ||
           existsAfter(/databases/$(database)/documents/universities/$(incoming().universityId))
