@@ -1,0 +1,248 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'linukasenadheera@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidPathway(p) {
+      return p is map &&
+        p.keys().hasAll(['label', 'streamIds', 'requiredSubjectIds', 'electiveSubjectIds', 'electivePickCount']) &&
+        p.keys().hasOnly(['label', 'streamIds', 'requiredSubjectIds', 'electiveSubjectIds', 'electivePickCount']) &&
+        isValidString(p.label, 1, 140) &&
+        isValidStringList(p.streamIds, 10) &&
+        isValidStringList(p.requiredSubjectIds, 3) &&
+        isValidStringList(p.electiveSubjectIds, 20) &&
+        p.electivePickCount is number &&
+        p.electivePickCount >= 0 &&
+        p.electivePickCount <= 3;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidStream(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 100) &&
+        isValidString(data.code, 1, 20) &&
+        (!('description' in data) || isValidString(data.description, 0, 300)) &&
+        data.sortOrder is number &&
+        data.isPublished is bool &&
+        isValidString(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubject(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'code', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 100) &&
+        isValidString(data.code, 1, 20) &&
+        isValidStringList(data.streamIds, 10) &&
+        data.isCommon is bool &&
+        data.isPublished is bool &&
+        isValidString(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUniversity(data) {
+      return data.keys().hasAll(['id', 'name', 'shortCode', 'city', 'type', 'faculties', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 160) &&
+        isValidString(data.shortCode, 1, 20) &&
+        isValidString(data.city, 1, 80) &&
+        (!('province' in data) || isValidString(data.province, 0, 80)) &&
+        data.type in ['State University', 'Institute', 'Campus', 'Private / Degree Awarding', 'Other'] &&
+        isValidStringList(data.faculties, 25) &&
+        (!('website' in data) || isValidString(data.website, 0, 250)) &&
+        (!('notes' in data) || isValidString(data.notes, 0, 500)) &&
+        data.isPublished is bool &&
+        isValidString(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDegreeCourse(data) {
+      return data.keys().hasAll(['id', 'name', 'courseCode', 'universityId', 'allowedStreamIds', 'pathways', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidString(data.name, 1, 180) &&
+        isValidString(data.courseCode, 1, 30) &&
+        isValidId(data.universityId) &&
+        (!('facultyName' in data) || isValidString(data.facultyName, 0, 120)) &&
+        isValidStringList(data.allowedStreamIds, 10) &&
+        data.pathways is list &&
+        data.pathways.size() >= 1 &&
+        data.pathways.size() <= 12 &&
+        isValidPathway(data.pathways[0]) &&
+        (!('durationYears' in data) || (data.durationYears is number && data.durationYears >= 1 && data.durationYears <= 10)) &&
+        (!('medium' in data) || isValidString(data.medium, 0, 60)) &&
+        (!('overview' in data) || isValidString(data.overview, 0, 1200)) &&
+        data.isPublished is bool &&
+        isValidString(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidString(data.uid, 1, 128) &&
+        isValidString(data.email, 3, 200) &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /streams/{streamId} {
+      allow get: if isValidId(streamId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(streamId) &&
+        isValidStream(incoming()) &&
+        incoming().id == streamId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(streamId) &&
+        isValidStream(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'sortOrder', 'isPublished', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(streamId);
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(subjectId) &&
+        isValidSubject(incoming()) &&
+        incoming().id == subjectId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(subjectId) &&
+        isValidSubject(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'streamIds', 'isCommon', 'isPublished', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(subjectId);
+    }
+
+    match /universities/{universityId} {
+      allow get: if isValidId(universityId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(universityId) &&
+        isValidUniversity(incoming()) &&
+        incoming().id == universityId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(universityId) &&
+        isValidUniversity(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(universityId);
+    }
+
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(courseId) &&
+        isValidDegreeCourse(incoming()) &&
+        incoming().id == courseId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          exists(/databases/$(database)/documents/universities/$(incoming().universityId)) ||
+          existsAfter(/databases/$(database)/documents/universities/$(incoming().universityId))
+        );
+      allow update: if isAdmin() &&
+        isValidId(courseId) &&
+        isValidDegreeCourse(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'updatedAt']) &&
+        (
+          exists(/databases/$(database)/documents/universities/$(incoming().universityId)) ||
+          existsAfter(/databases/$(database)/documents/universities/$(incoming().universityId))
+        );
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidString(adminUid, 1, 128) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && adminUid != request.auth.uid;
+    }
+  }
+}

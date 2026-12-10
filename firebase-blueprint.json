@@ -1,0 +1,280 @@
+{
+  "entities": {
+    "Stream": {
+      "title": "Stream",
+      "description": "A Sri Lankan GCE A/L subject stream (e.g. Physical Science, Biological Science, Commerce, Technology, Arts).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "code", "sortOrder", "isPublished", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "A GCE A/L subject linked to one or more academic streams.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "streamIds": {
+          "type": "array",
+          "description": "Stream IDs to which this subject belongs (max 10)."
+        },
+        "isCommon": {
+          "type": "boolean"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "code", "streamIds", "isCommon", "isPublished", "createdBy", "createdAt", "updatedAt"]
+    },
+    "University": {
+      "title": "University",
+      "description": "A Sri Lankan university or higher education institute offering degree programs.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "shortCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "province": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "type": {
+          "type": "string",
+          "enum": ["State University", "Institute", "Campus", "Private / Degree Awarding", "Other"]
+        },
+        "faculties": {
+          "type": "array",
+          "description": "List of faculty names within the university (max 25)."
+        },
+        "website": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "shortCode", "city", "type", "faculties", "isPublished", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DegreeCourse": {
+      "title": "DegreeCourse",
+      "description": "An undergraduate degree program with one or more 3-subject eligibility pathways and optional profile metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "courseCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "universityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "facultyName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "allowedStreamIds": {
+          "type": "array",
+          "description": "Stream IDs eligible for this course (max 10)."
+        },
+        "pathways": {
+          "type": "array",
+          "description": "Valid 3-subject combination rules (max 12)."
+        },
+        "durationYears": {
+          "type": "number"
+        },
+        "medium": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "overview": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "courseCode", "universityId", "allowedStreamIds", "pathways", "isPublished", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted curator/admin record granting write access to the university catalog.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/streams/{streamId}": {
+      "schema": { "$ref": "#/entities/Stream" },
+      "description": "Sri Lankan GCE A/L academic streams."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Sri Lankan GCE A/L subjects and stream associations."
+    },
+    "/universities/{universityId}": {
+      "schema": { "$ref": "#/entities/University" },
+      "description": "Sri Lankan universities and higher education institutes."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/DegreeCourse" },
+      "description": "Degree programs with 3-subject eligibility pathways."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized catalog curators."
+    }
+  }
+}
