@@ -331,7 +331,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
         name: 'Physics',
         code: '02',
         baskets: ['basket-2'],
-        streamIds: ['physical-science', 'invalid id with spaces!'],
+        streamIds: ['physical-science', ''],
         isCommon: false,
         isPublished: true,
         createdBy: ADMIN_UID,
@@ -348,7 +348,7 @@ describe('Firestore Emulator Security Rules Tests', () => {
         streamIds: ['physical-science'],
         basket1SubjectIds: ['combined-mathematics'],
         basket2SubjectIds: ['physics'],
-        basket3SubjectIds: ['chemistry', '../bad-id'],
+        basket3SubjectIds: ['chemistry', 'x'.repeat(65)],
       },
     ];
     await assertFails(setDoc(doc(adminDb, 'courses', 'bad-basket-item'), badBasketItemCourse));

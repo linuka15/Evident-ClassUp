@@ -35,7 +35,7 @@ describe('Firestore Security Rules & Project Audit', () => {
 
   it('validates every item in bounded string lists (3, 10, 20, 25, and 30 items)', () => {
     for (let i = 0; i < 30; i++) {
-      assert.ok(rules.includes(`isValidId(listVal[${i}])`), `Missing index ${i} in bounded ID list`);
+      assert.ok(rules.includes(`isValidListId(listVal[${i}])`), `Missing index ${i} in bounded ID list`);
     }
     for (let i = 0; i < 25; i++) {
       assert.ok(
