@@ -200,7 +200,7 @@ service cloud.firestore {
         isValidIdList30NonEmpty(p.basket2SubjectIds) &&
         isValidIdList30NonEmpty(p.basket3SubjectIds) &&
         (!('requiredSubjectIds' in p) || isValidIdList3(p.requiredSubjectIds)) &&
-        (!('electiveSubjectIds' in p) || isValidIdList20(p.electiveSubjectIds)) &&
+        (!('electiveSubjectIds' in p) || isValidIdList10(p.electiveSubjectIds)) &&
         (!('electivePickCount' in p) || (p.electivePickCount is number && p.electivePickCount >= 0 && p.electivePickCount <= 3));
     }
 
@@ -391,10 +391,6 @@ service cloud.firestore {
         isValidId(courseId) &&
         isValidDegreeCourse(incoming()) &&
         preservesImmutableProvenance(courseId) &&
-        (
-          !isCleanExistingRecord(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'updatedAt'])
-        ) &&
         exists(/databases/$(database)/documents/universities/$(incoming().universityId));
       allow delete: if isAdmin() && isValidId(courseId);
     }
