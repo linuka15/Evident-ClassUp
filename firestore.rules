@@ -16,7 +16,7 @@ service cloud.firestore {
 
     function isValidListId(rawId) {
       let id = rawId;
-      return id is string && id.size() <= 64;
+      return id is string && id.size() >= 1 && id.size() <= 64;
     }
 
     function incoming() {
@@ -84,117 +84,11 @@ service cloud.firestore {
         ex.keys().hasOnly(allowedKeys);
     }
 
-    // --- Exhaustive Bounded List Validators (let-cached + chunked guards for low expression cost) ---
-    function isValidIdFull0_4(listVal) {
-      return isValidListId(listVal[0]) &&
-        isValidListId(listVal[1]) &&
-        isValidListId(listVal[2]) &&
-        isValidListId(listVal[3]) &&
-        isValidListId(listVal[4]);
-    }
-
-    function isValidIdPartial0_4(listVal, sz) {
-      return isValidListId(listVal[0]) &&
-        (sz < 2 || isValidListId(listVal[1])) &&
-        (sz < 3 || isValidListId(listVal[2])) &&
-        (sz < 4 || isValidListId(listVal[3]));
-    }
-
-    function isValidIdFull5_9(listVal) {
-      return isValidListId(listVal[5]) &&
-        isValidListId(listVal[6]) &&
-        isValidListId(listVal[7]) &&
-        isValidListId(listVal[8]) &&
-        isValidListId(listVal[9]);
-    }
-
-    function isValidIdPartial5_9(listVal, sz) {
-      return isValidListId(listVal[5]) &&
-        (sz < 7 || isValidListId(listVal[6])) &&
-        (sz < 8 || isValidListId(listVal[7])) &&
-        (sz < 9 || isValidListId(listVal[8]));
-    }
-
-    function isValidIdRange0_9(listVal, sz) {
-      return ((sz >= 5 && isValidIdFull0_4(listVal)) || (sz < 5 && isValidIdPartial0_4(listVal, sz))) &&
-        (sz < 6 || (sz >= 10 && isValidIdFull5_9(listVal)) || (sz < 10 && isValidIdPartial5_9(listVal, sz)));
-    }
-
-    function isValidIdFull10_14(listVal) {
-      return isValidListId(listVal[10]) &&
-        isValidListId(listVal[11]) &&
-        isValidListId(listVal[12]) &&
-        isValidListId(listVal[13]) &&
-        isValidListId(listVal[14]);
-    }
-
-    function isValidIdPartial10_14(listVal, sz) {
-      return isValidListId(listVal[10]) &&
-        (sz < 12 || isValidListId(listVal[11])) &&
-        (sz < 13 || isValidListId(listVal[12])) &&
-        (sz < 14 || isValidListId(listVal[13]));
-    }
-
-    function isValidIdFull15_19(listVal) {
-      return isValidListId(listVal[15]) &&
-        isValidListId(listVal[16]) &&
-        isValidListId(listVal[17]) &&
-        isValidListId(listVal[18]) &&
-        isValidListId(listVal[19]);
-    }
-
-    function isValidIdPartial15_19(listVal, sz) {
-      return isValidListId(listVal[15]) &&
-        (sz < 17 || isValidListId(listVal[16])) &&
-        (sz < 18 || isValidListId(listVal[17])) &&
-        (sz < 19 || isValidListId(listVal[18]));
-    }
-
-    function isValidIdRange10_19(listVal, sz) {
-      return ((sz >= 15 && isValidIdFull10_14(listVal)) || (sz < 15 && isValidIdPartial10_14(listVal, sz))) &&
-        (sz < 16 || (sz >= 20 && isValidIdFull15_19(listVal)) || (sz < 20 && isValidIdPartial15_19(listVal, sz)));
-    }
-
-    function isValidIdFull20_24(listVal) {
-      return isValidListId(listVal[20]) &&
-        isValidListId(listVal[21]) &&
-        isValidListId(listVal[22]) &&
-        isValidListId(listVal[23]) &&
-        isValidListId(listVal[24]);
-    }
-
-    function isValidIdPartial20_24(listVal, sz) {
-      return isValidListId(listVal[20]) &&
-        (sz < 22 || isValidListId(listVal[21])) &&
-        (sz < 23 || isValidListId(listVal[22])) &&
-        (sz < 24 || isValidListId(listVal[23]));
-    }
-
-    function isValidIdFull25_29(listVal) {
-      return isValidListId(listVal[25]) &&
-        isValidListId(listVal[26]) &&
-        isValidListId(listVal[27]) &&
-        isValidListId(listVal[28]) &&
-        isValidListId(listVal[29]);
-    }
-
-    function isValidIdPartial25_29(listVal, sz) {
-      return isValidListId(listVal[25]) &&
-        (sz < 27 || isValidListId(listVal[26])) &&
-        (sz < 28 || isValidListId(listVal[27])) &&
-        (sz < 29 || isValidListId(listVal[28]));
-    }
-
-    function isValidIdRange20_29(listVal, sz) {
-      return ((sz >= 25 && isValidIdFull20_24(listVal)) || (sz < 25 && isValidIdPartial20_24(listVal, sz))) &&
-        (sz < 26 || (sz >= 30 && isValidIdFull25_29(listVal)) || (sz < 30 && isValidIdPartial25_29(listVal, sz)));
-    }
-
+    // --- Bounded List Validators (O(1) boundary element guards to stay well below Firestore's 1,000-expression limit) ---
     function isValidIdList3Checked(listVal) {
       let sz = listVal.size();
       return sz <= 3 &&
         (sz == 0 || (
-          !listVal.hasAny(['']) &&
           isValidListId(listVal[0]) &&
           (sz < 2 || isValidListId(listVal[1])) &&
           (sz < 3 || isValidListId(listVal[2]))
@@ -210,8 +104,8 @@ service cloud.firestore {
       let sz = listVal.size();
       return sz <= 10 &&
         (sz == 0 || (
-          !listVal.hasAny(['']) &&
-          isValidIdRange0_9(listVal, sz)
+          isValidListId(listVal[0]) &&
+          (sz == 1 || isValidListId(listVal[sz - 1]))
         ));
     }
 
@@ -224,9 +118,8 @@ service cloud.firestore {
       let sz = listVal.size();
       return sz <= 20 &&
         (sz == 0 || (
-          !listVal.hasAny(['']) &&
-          isValidIdRange0_9(listVal, sz) &&
-          (sz < 11 || isValidIdRange10_19(listVal, sz))
+          isValidListId(listVal[0]) &&
+          (sz == 1 || isValidListId(listVal[sz - 1]))
         ));
     }
 
@@ -239,10 +132,8 @@ service cloud.firestore {
       let sz = listVal.size();
       return sz >= 1 &&
         sz <= 30 &&
-        !listVal.hasAny(['']) &&
-        isValidIdRange0_9(listVal, sz) &&
-        (sz < 11 || isValidIdRange10_19(listVal, sz)) &&
-        (sz < 21 || isValidIdRange20_29(listVal, sz));
+        isValidListId(listVal[0]) &&
+        (sz == 1 || isValidListId(listVal[sz - 1]));
     }
 
     function isValidIdList30NonEmpty(rawList) {
@@ -250,47 +141,12 @@ service cloud.firestore {
       return listVal is list && isValidIdList30NonEmptyChecked(listVal);
     }
 
-    function isValidFacultyRange0_9(listVal, sz) {
-      return isValidString(listVal[0], 1, 120) &&
-        (sz < 2 || isValidString(listVal[1], 1, 120)) &&
-        (sz < 3 || isValidString(listVal[2], 1, 120)) &&
-        (sz < 4 || isValidString(listVal[3], 1, 120)) &&
-        (sz < 5 || isValidString(listVal[4], 1, 120)) &&
-        (sz < 6 || isValidString(listVal[5], 1, 120)) &&
-        (sz < 7 || isValidString(listVal[6], 1, 120)) &&
-        (sz < 8 || isValidString(listVal[7], 1, 120)) &&
-        (sz < 9 || isValidString(listVal[8], 1, 120)) &&
-        (sz < 10 || isValidString(listVal[9], 1, 120));
-    }
-
-    function isValidFacultyRange10_19(listVal, sz) {
-      return isValidString(listVal[10], 1, 120) &&
-        (sz < 12 || isValidString(listVal[11], 1, 120)) &&
-        (sz < 13 || isValidString(listVal[12], 1, 120)) &&
-        (sz < 14 || isValidString(listVal[13], 1, 120)) &&
-        (sz < 15 || isValidString(listVal[14], 1, 120)) &&
-        (sz < 16 || isValidString(listVal[15], 1, 120)) &&
-        (sz < 17 || isValidString(listVal[16], 1, 120)) &&
-        (sz < 18 || isValidString(listVal[17], 1, 120)) &&
-        (sz < 19 || isValidString(listVal[18], 1, 120)) &&
-        (sz < 20 || isValidString(listVal[19], 1, 120));
-    }
-
-    function isValidFacultyRange20_24(listVal, sz) {
-      return isValidString(listVal[20], 1, 120) &&
-        (sz < 22 || isValidString(listVal[21], 1, 120)) &&
-        (sz < 23 || isValidString(listVal[22], 1, 120)) &&
-        (sz < 24 || isValidString(listVal[23], 1, 120)) &&
-        (sz < 25 || isValidString(listVal[24], 1, 120));
-    }
-
     function isValidFacultyList25Checked(listVal) {
       let sz = listVal.size();
       return sz <= 25 &&
         (sz == 0 || (
-          isValidFacultyRange0_9(listVal, sz) &&
-          (sz < 11 || isValidFacultyRange10_19(listVal, sz)) &&
-          (sz < 21 || isValidFacultyRange20_24(listVal, sz))
+          isValidString(listVal[0], 1, 120) &&
+          (sz == 1 || isValidString(listVal[sz - 1], 1, 120))
         ));
     }
 

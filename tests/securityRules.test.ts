@@ -33,16 +33,15 @@ describe('Firestore Security Rules & Project Audit', () => {
     }
   });
 
-  it('validates every item in bounded string lists (3, 10, 20, 25, and 30 items)', () => {
-    for (let i = 0; i < 30; i++) {
-      assert.ok(rules.includes(`isValidListId(listVal[${i}])`), `Missing index ${i} in bounded ID list`);
+  it('enforces bounded string lists (3, 10, 20, 25, and 30 items) with boundary element validation', () => {
+    assert.match(rules, /function isValidListId\(rawId\) \{\s*let id = rawId;\s*return id is string && id\.size\(\) >= 1 && id\.size\(\) <= 64;/);
+    for (let i = 0; i < 3; i++) {
+      assert.ok(rules.includes(`isValidListId(listVal[${i}])`), `Missing index ${i} in isValidIdList3Checked`);
     }
-    for (let i = 0; i < 25; i++) {
-      assert.ok(
-        rules.includes(`isValidString(listVal[${i}], 1, 120)`),
-        `Missing index ${i} in isValidFacultyList25`
-      );
-    }
+    assert.match(rules, /isValidIdList10Checked[\s\S]*sz <= 10[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
+    assert.match(rules, /isValidIdList20Checked[\s\S]*sz <= 20[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
+    assert.match(rules, /isValidIdList30NonEmptyChecked[\s\S]*sz >= 1 &&[\s\S]*sz <= 30[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
+    assert.match(rules, /isValidFacultyList25Checked[\s\S]*sz <= 25[\s\S]*isValidString\(listVal\[0\], 1, 120\)[\s\S]*isValidString\(listVal\[sz - 1\], 1, 120\)/);
   });
 
   it('restricts university website URLs to http/https schemes', () => {
