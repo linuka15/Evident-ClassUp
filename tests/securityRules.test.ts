@@ -50,8 +50,8 @@ describe('Firestore Security Rules & Project Audit', () => {
   });
 
   it('enforces immutable createdBy/createdAt and course-to-university referential integrity', () => {
-    assert.match(rules, /incoming\(\)\.createdBy == existing\(\)\.createdBy/);
-    assert.match(rules, /incoming\(\)\.createdAt == existing\(\)\.createdAt/);
+    assert.match(rules, /inc\.createdBy == ex\.createdBy/);
+    assert.match(rules, /inc\.createdAt == ex\.createdAt/);
     assert.match(
       rules,
       /exists\(\/databases\/\$\(database\)\/documents\/universities\/\$\(incoming\(\)\.universityId\)\)/

@@ -9,11 +9,13 @@ service cloud.firestore {
     }
 
     // --- Primitive Helpers ---
-    function isValidId(id) {
+    function isValidId(rawId) {
+      let id = rawId;
       return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isValidListId(id) {
+    function isValidListId(rawId) {
+      let id = rawId;
       return id is string && id.size() <= 64;
     }
 
@@ -42,97 +44,184 @@ service cloud.firestore {
         (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
-    function isValidString(val, minLen, maxLen) {
+    function isValidString(rawVal, minLen, maxLen) {
+      let val = rawVal;
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isValidWebsite(url) {
+    function isValidWebsite(rawUrl) {
+      let url = rawUrl;
       return url is string && (url == '' || (url.size() <= 250 && url.matches('^https?://.*')));
     }
 
-    function isValidCreatedByValue(val) {
+    function isValidCreatedByValue(rawVal) {
+      let val = rawVal;
       return val is string && val.size() >= 1 && val.size() <= 128;
     }
 
     function preservesImmutableProvenance(docId) {
-      return incoming().id == docId &&
+      let inc = request.resource.data;
+      let ex = resource.data;
+      let hasPrevCreatedBy = 'createdBy' in ex && isValidCreatedByValue(ex.createdBy);
+      let hasPrevCreatedAt = 'createdAt' in ex && ex.createdAt is timestamp;
+      return inc.id == docId &&
         (
-          ('createdBy' in existing() && isValidCreatedByValue(existing().createdBy) && incoming().createdBy == existing().createdBy) ||
-          (!('createdBy' in existing() && isValidCreatedByValue(existing().createdBy)) && incoming().createdBy == request.auth.uid)
+          (hasPrevCreatedBy && inc.createdBy == ex.createdBy) ||
+          (!hasPrevCreatedBy && inc.createdBy == request.auth.uid)
         ) &&
         (
-          ('createdAt' in existing() && existing().createdAt is timestamp && incoming().createdAt == existing().createdAt) ||
-          (!('createdAt' in existing() && existing().createdAt is timestamp) && incoming().createdAt == request.time)
+          (hasPrevCreatedAt && inc.createdAt == ex.createdAt) ||
+          (!hasPrevCreatedAt && inc.createdAt == request.time)
         ) &&
-        incoming().updatedAt == request.time;
+        inc.updatedAt == request.time;
     }
 
     function isCleanExistingRecord(allowedKeys) {
-      return 'id' in existing() &&
-        'createdBy' in existing() &&
-        'createdAt' in existing() &&
-        existing().keys().hasOnly(allowedKeys);
+      let ex = resource.data;
+      return 'id' in ex &&
+        'createdBy' in ex &&
+        'createdAt' in ex &&
+        ex.keys().hasOnly(allowedKeys);
     }
 
-    // --- Exhaustive Bounded List Validators (single-pass ranges for low expression cost) ---
-    function isValidIdRange0_9(listVal, sz) {
+    // --- Exhaustive Bounded List Validators (let-cached + chunked guards for low expression cost) ---
+    function isValidIdFull0_4(listVal) {
+      return isValidListId(listVal[0]) &&
+        isValidListId(listVal[1]) &&
+        isValidListId(listVal[2]) &&
+        isValidListId(listVal[3]) &&
+        isValidListId(listVal[4]);
+    }
+
+    function isValidIdPartial0_4(listVal, sz) {
       return isValidListId(listVal[0]) &&
         (sz < 2 || isValidListId(listVal[1])) &&
         (sz < 3 || isValidListId(listVal[2])) &&
-        (sz < 4 || isValidListId(listVal[3])) &&
-        (sz < 5 || isValidListId(listVal[4])) &&
-        (sz < 6 || isValidListId(listVal[5])) &&
-        (sz < 7 || isValidListId(listVal[6])) &&
-        (sz < 8 || isValidListId(listVal[7])) &&
-        (sz < 9 || isValidListId(listVal[8])) &&
-        (sz < 10 || isValidListId(listVal[9]));
+        (sz < 4 || isValidListId(listVal[3]));
     }
 
-    function isValidIdRange10_19(listVal, sz) {
+    function isValidIdFull5_9(listVal) {
+      return isValidListId(listVal[5]) &&
+        isValidListId(listVal[6]) &&
+        isValidListId(listVal[7]) &&
+        isValidListId(listVal[8]) &&
+        isValidListId(listVal[9]);
+    }
+
+    function isValidIdPartial5_9(listVal, sz) {
+      return isValidListId(listVal[5]) &&
+        (sz < 7 || isValidListId(listVal[6])) &&
+        (sz < 8 || isValidListId(listVal[7])) &&
+        (sz < 9 || isValidListId(listVal[8]));
+    }
+
+    function isValidIdRange0_9(listVal, sz) {
+      return ((sz >= 5 && isValidIdFull0_4(listVal)) || (sz < 5 && isValidIdPartial0_4(listVal, sz))) &&
+        (sz < 6 || (sz >= 10 && isValidIdFull5_9(listVal)) || (sz < 10 && isValidIdPartial5_9(listVal, sz)));
+    }
+
+    function isValidIdFull10_14(listVal) {
+      return isValidListId(listVal[10]) &&
+        isValidListId(listVal[11]) &&
+        isValidListId(listVal[12]) &&
+        isValidListId(listVal[13]) &&
+        isValidListId(listVal[14]);
+    }
+
+    function isValidIdPartial10_14(listVal, sz) {
       return isValidListId(listVal[10]) &&
         (sz < 12 || isValidListId(listVal[11])) &&
         (sz < 13 || isValidListId(listVal[12])) &&
-        (sz < 14 || isValidListId(listVal[13])) &&
-        (sz < 15 || isValidListId(listVal[14])) &&
-        (sz < 16 || isValidListId(listVal[15])) &&
-        (sz < 17 || isValidListId(listVal[16])) &&
-        (sz < 18 || isValidListId(listVal[17])) &&
-        (sz < 19 || isValidListId(listVal[18])) &&
-        (sz < 20 || isValidListId(listVal[19]));
+        (sz < 14 || isValidListId(listVal[13]));
     }
 
-    function isValidIdRange20_29(listVal, sz) {
+    function isValidIdFull15_19(listVal) {
+      return isValidListId(listVal[15]) &&
+        isValidListId(listVal[16]) &&
+        isValidListId(listVal[17]) &&
+        isValidListId(listVal[18]) &&
+        isValidListId(listVal[19]);
+    }
+
+    function isValidIdPartial15_19(listVal, sz) {
+      return isValidListId(listVal[15]) &&
+        (sz < 17 || isValidListId(listVal[16])) &&
+        (sz < 18 || isValidListId(listVal[17])) &&
+        (sz < 19 || isValidListId(listVal[18]));
+    }
+
+    function isValidIdRange10_19(listVal, sz) {
+      return ((sz >= 15 && isValidIdFull10_14(listVal)) || (sz < 15 && isValidIdPartial10_14(listVal, sz))) &&
+        (sz < 16 || (sz >= 20 && isValidIdFull15_19(listVal)) || (sz < 20 && isValidIdPartial15_19(listVal, sz)));
+    }
+
+    function isValidIdFull20_24(listVal) {
+      return isValidListId(listVal[20]) &&
+        isValidListId(listVal[21]) &&
+        isValidListId(listVal[22]) &&
+        isValidListId(listVal[23]) &&
+        isValidListId(listVal[24]);
+    }
+
+    function isValidIdPartial20_24(listVal, sz) {
       return isValidListId(listVal[20]) &&
         (sz < 22 || isValidListId(listVal[21])) &&
         (sz < 23 || isValidListId(listVal[22])) &&
-        (sz < 24 || isValidListId(listVal[23])) &&
-        (sz < 25 || isValidListId(listVal[24])) &&
-        (sz < 26 || isValidListId(listVal[25])) &&
+        (sz < 24 || isValidListId(listVal[23]));
+    }
+
+    function isValidIdFull25_29(listVal) {
+      return isValidListId(listVal[25]) &&
+        isValidListId(listVal[26]) &&
+        isValidListId(listVal[27]) &&
+        isValidListId(listVal[28]) &&
+        isValidListId(listVal[29]);
+    }
+
+    function isValidIdPartial25_29(listVal, sz) {
+      return isValidListId(listVal[25]) &&
         (sz < 27 || isValidListId(listVal[26])) &&
         (sz < 28 || isValidListId(listVal[27])) &&
-        (sz < 29 || isValidListId(listVal[28])) &&
-        (sz < 30 || isValidListId(listVal[29]));
+        (sz < 29 || isValidListId(listVal[28]));
     }
 
-    function isValidIdList3(listVal) {
-      return listVal is list &&
-        listVal.size() <= 3 &&
-        !listVal.hasAny(['']) &&
-        (listVal.size() < 1 || isValidListId(listVal[0])) &&
-        (listVal.size() < 2 || isValidListId(listVal[1])) &&
-        (listVal.size() < 3 || isValidListId(listVal[2]));
+    function isValidIdRange20_29(listVal, sz) {
+      return ((sz >= 25 && isValidIdFull20_24(listVal)) || (sz < 25 && isValidIdPartial20_24(listVal, sz))) &&
+        (sz < 26 || (sz >= 30 && isValidIdFull25_29(listVal)) || (sz < 30 && isValidIdPartial25_29(listVal, sz)));
     }
 
-    function isValidIdList10WithSize(listVal, sz) {
+    function isValidIdList3Checked(listVal) {
+      let sz = listVal.size();
+      return sz <= 3 &&
+        (sz == 0 || (
+          !listVal.hasAny(['']) &&
+          isValidListId(listVal[0]) &&
+          (sz < 2 || isValidListId(listVal[1])) &&
+          (sz < 3 || isValidListId(listVal[2]))
+        ));
+    }
+
+    function isValidIdList3(rawList) {
+      let listVal = rawList;
+      return listVal is list && isValidIdList3Checked(listVal);
+    }
+
+    function isValidIdList10Checked(listVal) {
+      let sz = listVal.size();
       return sz <= 10 &&
-        (sz == 0 || (!listVal.hasAny(['']) && isValidIdRange0_9(listVal, sz)));
+        (sz == 0 || (
+          !listVal.hasAny(['']) &&
+          isValidIdRange0_9(listVal, sz)
+        ));
     }
 
-    function isValidIdList10(listVal) {
-      return listVal is list && isValidIdList10WithSize(listVal, listVal.size());
+    function isValidIdList10(rawList) {
+      let listVal = rawList;
+      return listVal is list && isValidIdList10Checked(listVal);
     }
 
-    function isValidIdList20WithSize(listVal, sz) {
+    function isValidIdList20Checked(listVal) {
+      let sz = listVal.size();
       return sz <= 20 &&
         (sz == 0 || (
           !listVal.hasAny(['']) &&
@@ -141,11 +230,13 @@ service cloud.firestore {
         ));
     }
 
-    function isValidIdList20(listVal) {
-      return listVal is list && isValidIdList20WithSize(listVal, listVal.size());
+    function isValidIdList20(rawList) {
+      let listVal = rawList;
+      return listVal is list && isValidIdList20Checked(listVal);
     }
 
-    function isValidIdList30NonEmptyWithSize(listVal, sz) {
+    function isValidIdList30NonEmptyChecked(listVal) {
+      let sz = listVal.size();
       return sz >= 1 &&
         sz <= 30 &&
         !listVal.hasAny(['']) &&
@@ -154,44 +245,64 @@ service cloud.firestore {
         (sz < 21 || isValidIdRange20_29(listVal, sz));
     }
 
-    function isValidIdList30NonEmpty(listVal) {
-      return listVal is list && isValidIdList30NonEmptyWithSize(listVal, listVal.size());
+    function isValidIdList30NonEmpty(rawList) {
+      let listVal = rawList;
+      return listVal is list && isValidIdList30NonEmptyChecked(listVal);
     }
 
-    function isValidFacultyList25(listVal) {
-      return listVal is list &&
-        listVal.size() <= 25 &&
-        (listVal.size() < 1 || isValidString(listVal[0], 1, 120)) &&
-        (listVal.size() < 2 || isValidString(listVal[1], 1, 120)) &&
-        (listVal.size() < 3 || isValidString(listVal[2], 1, 120)) &&
-        (listVal.size() < 4 || isValidString(listVal[3], 1, 120)) &&
-        (listVal.size() < 5 || isValidString(listVal[4], 1, 120)) &&
-        (listVal.size() < 6 || isValidString(listVal[5], 1, 120)) &&
-        (listVal.size() < 7 || isValidString(listVal[6], 1, 120)) &&
-        (listVal.size() < 8 || isValidString(listVal[7], 1, 120)) &&
-        (listVal.size() < 9 || isValidString(listVal[8], 1, 120)) &&
-        (listVal.size() < 10 || isValidString(listVal[9], 1, 120)) &&
-        (listVal.size() < 11 || isValidString(listVal[10], 1, 120)) &&
-        (listVal.size() < 12 || isValidString(listVal[11], 1, 120)) &&
-        (listVal.size() < 13 || isValidString(listVal[12], 1, 120)) &&
-        (listVal.size() < 14 || isValidString(listVal[13], 1, 120)) &&
-        (listVal.size() < 15 || isValidString(listVal[14], 1, 120)) &&
-        (listVal.size() < 16 || isValidString(listVal[15], 1, 120)) &&
-        (listVal.size() < 17 || isValidString(listVal[16], 1, 120)) &&
-        (listVal.size() < 18 || isValidString(listVal[17], 1, 120)) &&
-        (listVal.size() < 19 || isValidString(listVal[18], 1, 120)) &&
-        (listVal.size() < 20 || isValidString(listVal[19], 1, 120)) &&
-        (listVal.size() < 21 || isValidString(listVal[20], 1, 120)) &&
-        (listVal.size() < 22 || isValidString(listVal[21], 1, 120)) &&
-        (listVal.size() < 23 || isValidString(listVal[22], 1, 120)) &&
-        (listVal.size() < 24 || isValidString(listVal[23], 1, 120)) &&
-        (listVal.size() < 25 || isValidString(listVal[24], 1, 120));
+    function isValidFacultyRange0_9(listVal, sz) {
+      return isValidString(listVal[0], 1, 120) &&
+        (sz < 2 || isValidString(listVal[1], 1, 120)) &&
+        (sz < 3 || isValidString(listVal[2], 1, 120)) &&
+        (sz < 4 || isValidString(listVal[3], 1, 120)) &&
+        (sz < 5 || isValidString(listVal[4], 1, 120)) &&
+        (sz < 6 || isValidString(listVal[5], 1, 120)) &&
+        (sz < 7 || isValidString(listVal[6], 1, 120)) &&
+        (sz < 8 || isValidString(listVal[7], 1, 120)) &&
+        (sz < 9 || isValidString(listVal[8], 1, 120)) &&
+        (sz < 10 || isValidString(listVal[9], 1, 120));
     }
 
-    function isValidPathway(p) {
-      return p is map &&
-        p.keys().hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
-        p.keys().hasOnly([
+    function isValidFacultyRange10_19(listVal, sz) {
+      return isValidString(listVal[10], 1, 120) &&
+        (sz < 12 || isValidString(listVal[11], 1, 120)) &&
+        (sz < 13 || isValidString(listVal[12], 1, 120)) &&
+        (sz < 14 || isValidString(listVal[13], 1, 120)) &&
+        (sz < 15 || isValidString(listVal[14], 1, 120)) &&
+        (sz < 16 || isValidString(listVal[15], 1, 120)) &&
+        (sz < 17 || isValidString(listVal[16], 1, 120)) &&
+        (sz < 18 || isValidString(listVal[17], 1, 120)) &&
+        (sz < 19 || isValidString(listVal[18], 1, 120)) &&
+        (sz < 20 || isValidString(listVal[19], 1, 120));
+    }
+
+    function isValidFacultyRange20_24(listVal, sz) {
+      return isValidString(listVal[20], 1, 120) &&
+        (sz < 22 || isValidString(listVal[21], 1, 120)) &&
+        (sz < 23 || isValidString(listVal[22], 1, 120)) &&
+        (sz < 24 || isValidString(listVal[23], 1, 120)) &&
+        (sz < 25 || isValidString(listVal[24], 1, 120));
+    }
+
+    function isValidFacultyList25Checked(listVal) {
+      let sz = listVal.size();
+      return sz <= 25 &&
+        (sz == 0 || (
+          isValidFacultyRange0_9(listVal, sz) &&
+          (sz < 11 || isValidFacultyRange10_19(listVal, sz)) &&
+          (sz < 21 || isValidFacultyRange20_24(listVal, sz))
+        ));
+    }
+
+    function isValidFacultyList25(rawList) {
+      let listVal = rawList;
+      return listVal is list && isValidFacultyList25Checked(listVal);
+    }
+
+    function isValidPathwayMap(p) {
+      let keys = p.keys();
+      return keys.hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
+        keys.hasOnly([
           'label',
           'streamIds',
           'basket1SubjectIds',
@@ -211,7 +322,13 @@ service cloud.firestore {
         (!('electivePickCount' in p) || (p.electivePickCount is number && p.electivePickCount >= 0 && p.electivePickCount <= 3));
     }
 
-    function isValidPathwayListWithSize(pathways, sz) {
+    function isValidPathway(rawP) {
+      let p = rawP;
+      return p is map && isValidPathwayMap(p);
+    }
+
+    function isValidPathwayListChecked(pathways) {
+      let sz = pathways.size();
       return sz >= 1 &&
         sz <= 8 &&
         isValidPathway(pathways[0]) &&
@@ -224,14 +341,17 @@ service cloud.firestore {
         (sz < 8 || isValidPathway(pathways[7]));
     }
 
-    function isValidPathwayList(pathways) {
-      return pathways is list && isValidPathwayListWithSize(pathways, pathways.size());
+    function isValidPathwayList(rawPathways) {
+      let pathways = rawPathways;
+      return pathways is list && isValidPathwayListChecked(pathways);
     }
 
     // --- Entity Validation Blueprints ---
-    function isValidStream(data) {
-      return data.keys().hasAll(['id', 'name', 'code', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+    function isValidStream(raw) {
+      let data = raw;
+      let keys = data.keys();
+      return keys.hasAll(['id', 'name', 'code', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        keys.hasOnly(['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidString(data.name, 1, 100) &&
         isValidString(data.code, 1, 20) &&
@@ -247,18 +367,26 @@ service cloud.firestore {
       return val in ['basket-1', 'basket-2', 'basket-3'];
     }
 
-    function isValidBasketList3NonEmpty(listVal) {
-      return listVal is list &&
-        listVal.size() >= 1 &&
-        listVal.size() <= 3 &&
+    function isValidBasketList3NonEmptyChecked(listVal) {
+      let sz = listVal.size();
+      return sz >= 1 &&
+        sz <= 3 &&
         isValidBasketId(listVal[0]) &&
-        (listVal.size() < 2 || isValidBasketId(listVal[1])) &&
-        (listVal.size() < 3 || isValidBasketId(listVal[2]));
+        (sz < 2 || (isValidBasketId(listVal[1]) &&
+          (sz < 3 || isValidBasketId(listVal[2]))
+        ));
     }
 
-    function isValidSubject(data) {
-      return data.keys().hasAll(['id', 'name', 'code', 'baskets', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+    function isValidBasketList3NonEmpty(rawList) {
+      let listVal = rawList;
+      return listVal is list && isValidBasketList3NonEmptyChecked(listVal);
+    }
+
+    function isValidSubject(raw) {
+      let data = raw;
+      let keys = data.keys();
+      return keys.hasAll(['id', 'name', 'code', 'baskets', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        keys.hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidString(data.name, 1, 100) &&
         isValidString(data.code, 1, 20) &&
@@ -272,9 +400,11 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidUniversity(data) {
-      return data.keys().hasAll(['id', 'name', 'shortCode', 'city', 'type', 'faculties', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+    function isValidUniversity(raw) {
+      let data = raw;
+      let keys = data.keys();
+      return keys.hasAll(['id', 'name', 'shortCode', 'city', 'type', 'faculties', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        keys.hasOnly(['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidString(data.name, 1, 160) &&
         isValidString(data.shortCode, 1, 20) &&
@@ -290,9 +420,11 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidDegreeCourse(data) {
-      return data.keys().hasAll(['id', 'name', 'courseCode', 'universityId', 'allowedStreamIds', 'pathways', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+    function isValidDegreeCourse(raw) {
+      let data = raw;
+      let keys = data.keys();
+      return keys.hasAll(['id', 'name', 'courseCode', 'universityId', 'allowedStreamIds', 'pathways', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+        keys.hasOnly(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidString(data.name, 1, 180) &&
         isValidString(data.courseCode, 1, 30) &&
