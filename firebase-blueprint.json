@@ -205,7 +205,7 @@
         },
         "pathways": {
           "type": "array",
-          "description": "Valid 3-basket combination pathways (max 8; each includes basket1SubjectIds, basket2SubjectIds, basket3SubjectIds up to 30 subjects each)."
+          "description": "Valid 3-basket combination pathways (max 8; each includes basket1SubjectIds, basket2SubjectIds, basket3SubjectIds up to 30 subjects each, or ['__ALL_SUBJECTS__'] to automatically accept all current and future catalog subjects)."
         },
         "durationYears": {
           "type": "number"

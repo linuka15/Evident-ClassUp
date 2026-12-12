@@ -8,7 +8,7 @@ import {
   groupSelectedByBasket,
   hydratePathwayToBaskets,
 } from '../src/lib/eligibility.ts';
-import type { ALSubject, DegreeCourse, EligibilityPathway, University } from '../src/types/catalog.ts';
+import { ALL_SUBJECTS_WILDCARD, type ALSubject, type DegreeCourse, type EligibilityPathway, type University } from '../src/types/catalog.ts';
 
 const subjects: ALSubject[] = [
   // Basket 1
@@ -298,4 +298,214 @@ describe('Local Sri Lankan A/L 3-Basket Eligibility Matching Engine', () => {
     );
   });
 });
+
+describe('All-Subjects (Existing & Future) Basket Wildcard Support', () => {
+  const wildcardCourse: DegreeCourse = {
+    id: 'uoc-physical-open',
+    name: 'B.Sc. in Physical Science (Open Elective Baskets)',
+    courseCode: '013',
+    universityId: 'uoc',
+    allowedStreamIds: [],
+    pathways: [
+      {
+        label: 'At least one Core Maths/Physics + Any 2 Subjects',
+        streamIds: [],
+        basket1SubjectIds: ['higher-mathematics', 'combined-mathematics', 'physics'],
+        basket2SubjectIds: [ALL_SUBJECTS_WILDCARD],
+        basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+      },
+    ],
+    isPublished: true,
+  };
+
+  it('matches any existing subject and automatically matches newly added future subjects without editing the course', () => {
+    const resExisting = evaluateCourseEligibility(
+      wildcardCourse,
+      'all',
+      {
+        'basket-1': 'combined-mathematics',
+        'basket-2': 'business-studies',
+        'basket-3': 'economics',
+      },
+      subjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(resExisting.status, 'eligible');
+
+    // Simulate adding a brand-new subject in the future without touching wildcardCourse
+    const futureSubject: ALSubject = {
+      id: 'logic-scientific-method',
+      name: 'Logic & Scientific Method',
+      code: '24',
+      baskets: ['basket-2', 'basket-3'],
+      streamIds: ['arts'],
+      isCommon: false,
+      isPublished: true,
+    };
+    const extendedSubjectById = new Map(subjectById);
+    extendedSubjectById.set(futureSubject.id, futureSubject);
+
+    const resFuture = evaluateCourseEligibility(
+      wildcardCourse,
+      'all',
+      {
+        'basket-1': 'higher-mathematics',
+        'basket-2': 'biology',
+        'basket-3': futureSubject.id,
+      },
+      extendedSubjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(resFuture.status, 'eligible');
+    assert.match(
+      resFuture.bestPathway?.summaryText ?? '',
+      /Matched via Higher Mathematics · Biology · Logic & Scientific Method/
+    );
+  });
+
+  it('supports permutation matching when a required Basket 1 subject is selected inside another basket', () => {
+    const res = evaluateCourseEligibility(
+      wildcardCourse,
+      'all',
+      {
+        'basket-1': 'biology',
+        'basket-2': 'physics',
+        'basket-3': 'economics',
+      },
+      subjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(res.status, 'eligible');
+  });
+
+  it('never leaks __ALL_SUBJECTS__ in near-match, in-progress, or preview strings', () => {
+    const nearMatch = evaluateCourseEligibility(
+      wildcardCourse,
+      'all',
+      {
+        'basket-1': 'biology',
+        'basket-2': 'business-studies',
+        'basket-3': 'economics',
+      },
+      subjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(nearMatch.status, 'near-match');
+    assert.doesNotMatch(nearMatch.bestPathway?.summaryText ?? '', /__ALL_SUBJECTS__/);
+    assert.match(nearMatch.bestPathway?.summaryText ?? '', /Swap Basket 1 subject/);
+
+    const inProgress = evaluateCourseEligibility(
+      wildcardCourse,
+      'all',
+      {
+        'basket-1': 'combined-mathematics',
+        'basket-2': null,
+        'basket-3': null,
+      },
+      subjectById,
+      universityById,
+      streamById
+    );
+    assert.equal(inProgress.status, 'in-progress');
+    assert.equal(
+      inProgress.bestPathway?.summaryText,
+      'Needs Any Basket 2 subject + Any Basket 3 subject'
+    );
+
+    const previews = generateValidCombinationsPreview(
+      wildcardCourse.pathways[0],
+      subjectById,
+      5
+    );
+    assert.ok(previews.length > 0);
+    for (const line of previews) {
+      assert.doesNotMatch(line, /__ALL_SUBJECTS__/);
+    }
+  });
+
+  it('computes exact combination counts dynamically when catalog subjects grow', () => {
+    const pathway = wildcardCourse.pathways[0];
+    const idsInitial = Array.from(subjectById.keys());
+    const initialCount = countTotalBasketCombinations(pathway, idsInitial);
+    // Brute-force check against C(11, 3) minus C(8, 3) = 165 - 56 = 109
+    assert.equal(initialCount, 109);
+
+    const idsAfterAddingFuture = [...idsInitial, 'future-french'];
+    const updatedCount = countTotalBasketCombinations(pathway, idsAfterAddingFuture);
+    // C(12, 3) - C(9, 3) = 220 - 84 = 136
+    assert.equal(updatedCount, 136);
+
+    const allThreeWildcard: EligibilityPathway = {
+      label: 'Any 3 Subjects',
+      streamIds: [],
+      basket1SubjectIds: [ALL_SUBJECTS_WILDCARD],
+      basket2SubjectIds: [ALL_SUBJECTS_WILDCARD],
+      basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+    };
+    assert.equal(countTotalBasketCombinations(allThreeWildcard, idsInitial), 165); // C(11, 3)
+
+    const oneWildcardPathway: EligibilityPathway = {
+      label: '1 Wildcard',
+      streamIds: [],
+      basket1SubjectIds: ['combined-mathematics'],
+      basket2SubjectIds: ['physics'],
+      basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+    };
+    assert.equal(countTotalBasketCombinations(oneWildcardPathway, idsInitial), 9); // 11 - 2 remaining
+  });
+
+  it('evaluates Moratuwa IT-style configuration (4 Basket-1 subjects + All Subjects in B2 & B3) as eligible regardless of slot placement', () => {
+    const allThreeBasketSubjects: ALSubject[] = subjects.map((s) => ({
+      ...s,
+      baskets: ['basket-1', 'basket-2', 'basket-3'],
+    }));
+    const allBasketMap = new Map(allThreeBasketSubjects.map((s) => [s.id, s]));
+    const mrtItCourse: DegreeCourse = {
+      id: 'mrt-information-technology-it',
+      name: 'Information Technology (IT)',
+      courseCode: '026G',
+      universityId: 'uom',
+      allowedStreamIds: [],
+      pathways: [
+        {
+          label: 'Primary 3-Basket Pathway',
+          streamIds: [],
+          basket1SubjectIds: ['higher-mathematics', 'combined-mathematics', 'physics'],
+          basket2SubjectIds: [ALL_SUBJECTS_WILDCARD],
+          basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+        },
+      ],
+      isPublished: true,
+    };
+
+    const direct = evaluateCourseEligibility(
+      mrtItCourse,
+      'physical-science',
+      { 'basket-1': 'combined-mathematics', 'basket-2': 'physics', 'basket-3': 'chemistry' },
+      allBasketMap,
+      universityById,
+      streamById
+    );
+    assert.equal(direct.status, 'eligible');
+
+    const swapped = evaluateCourseEligibility(
+      mrtItCourse,
+      'commerce',
+      { 'basket-1': 'accounting', 'basket-2': 'economics', 'basket-3': 'physics' },
+      allBasketMap,
+      universityById,
+      streamById
+    );
+    assert.equal(swapped.status, 'eligible');
+    assert.equal(
+      swapped.bestPathway?.basketDetails.find((d) => d.basketId === 'basket-1')?.selectedSubjectId,
+      'physics'
+    );
+  });
+});
+
 

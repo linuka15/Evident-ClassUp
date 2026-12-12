@@ -10,6 +10,7 @@ import {
   ALSubject,
   AppSection,
   formatSubjectBaskets,
+  isAllSubjectsPool,
   SUBJECT_BASKETS,
   SubjectBasketId,
 } from '../types/catalog';
@@ -112,19 +113,31 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
     const counts = new Map<string, number>();
     for (const course of catalog.courses) {
       const referenced = new Set<string>();
+      let includesAllSubjects = false;
       for (const p of course.pathways) {
-        (p.basket1SubjectIds ?? []).forEach((id) => referenced.add(id));
-        (p.basket2SubjectIds ?? []).forEach((id) => referenced.add(id));
-        (p.basket3SubjectIds ?? []).forEach((id) => referenced.add(id));
+        for (const pool of [
+          p.basket1SubjectIds ?? [],
+          p.basket2SubjectIds ?? [],
+          p.basket3SubjectIds ?? [],
+        ]) {
+          if (isAllSubjectsPool(pool)) {
+            includesAllSubjects = true;
+          } else {
+            pool.forEach((id) => referenced.add(id));
+          }
+        }
         (p.requiredSubjectIds ?? []).forEach((id) => referenced.add(id));
         (p.electiveSubjectIds ?? []).forEach((id) => referenced.add(id));
+      }
+      if (includesAllSubjects) {
+        catalog.subjects.forEach((sub) => referenced.add(sub.id));
       }
       referenced.forEach((subId) => {
         counts.set(subId, (counts.get(subId) ?? 0) + 1);
       });
     }
     return counts;
-  }, [catalog.courses]);
+  }, [catalog.courses, catalog.subjects]);
 
   const subjectSuggestions = useMemo(() => {
     const q = subjectSearch.trim().toLowerCase();
@@ -440,9 +453,13 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                                       <p className="text-[11px] text-[#78716C] mt-0.5">
                                         {SUBJECT_BASKETS.map((b) => {
                                           const ids = getPathwayBasketPool(p, b.id);
-                                          return `${b.shortLabel}: ${ids
-                                            .map((id) => subjectById.get(id)?.name ?? id)
-                                            .join(', ')}`;
+                                          return `${b.shortLabel}: ${
+                                            isAllSubjectsPool(ids)
+                                              ? 'All Subjects (existing & future)'
+                                              : ids
+                                                  .map((id) => subjectById.get(id)?.name ?? id)
+                                                  .join(', ')
+                                          }`;
                                         }).join('  ·  ')}
                                       </p>
                                     )}

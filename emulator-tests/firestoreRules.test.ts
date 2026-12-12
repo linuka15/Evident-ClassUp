@@ -256,6 +256,22 @@ describe('Firestore Emulator Security Rules Tests', () => {
       })
     );
 
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'courses', 'uom-wildcard'), {
+        ...buildValidCourse('uom-wildcard', 'uom', ADMIN_UID),
+        pathways: [
+          {
+            label: 'Core Maths + Any 2 Subjects',
+            streamIds: ['physical-science'],
+            basket1SubjectIds: ['combined-mathematics', 'higher-mathematics'],
+            basket2SubjectIds: ['__ALL_SUBJECTS__'],
+            basket3SubjectIds: ['__ALL_SUBJECTS__'],
+          },
+        ],
+      })
+    );
+
+    await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-wildcard')));
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-cs')));
   });
 

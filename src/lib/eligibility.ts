@@ -7,6 +7,7 @@ import {
   EligibilityStatus,
   getBasketLabel,
   inferDefaultBasket,
+  isAllSubjectsPool,
   normalizeSubjectBaskets,
   PathwayEvaluation,
   SUBJECT_BASKET_IDS,
@@ -164,23 +165,82 @@ export function hydratePathwayToBaskets(
   };
 }
 
-export function countTotalBasketCombinations(pathway: EligibilityPathway): number {
+export function countTotalBasketCombinations(
+  pathway: EligibilityPathway,
+  allSubjectIds?: string[]
+): number {
   const b1 = pathway.basket1SubjectIds ?? [];
   const b2 = pathway.basket2SubjectIds ?? [];
   const b3 = pathway.basket3SubjectIds ?? [];
   if (b1.length === 0 || b2.length === 0 || b3.length === 0) return 0;
 
-  const seen = new Set<string>();
-  for (const id1 of b1) {
-    for (const id2 of b2) {
-      if (id2 === id1) continue;
-      for (const id3 of b3) {
-        if (id3 === id1 || id3 === id2) continue;
-        seen.add([id1, id2, id3].sort().join('|'));
+  const all1 = isAllSubjectsPool(b1);
+  const all2 = isAllSubjectsPool(b2);
+  const all3 = isAllSubjectsPool(b3);
+
+  if (!all1 && !all2 && !all3) {
+    const seen = new Set<string>();
+    for (const id1 of b1) {
+      for (const id2 of b2) {
+        if (id2 === id1) continue;
+        for (const id3 of b3) {
+          if (id3 === id1 || id3 === id2) continue;
+          seen.add([id1, id2, id3].sort().join('|'));
+        }
+      }
+    }
+    return seen.size;
+  }
+
+  if (!allSubjectIds || allSubjectIds.length === 0) return 0;
+
+  const explicitPools: string[][] = [];
+  if (!all1) explicitPools.push(Array.from(new Set(b1)));
+  if (!all2) explicitPools.push(Array.from(new Set(b2)));
+  if (!all3) explicitPools.push(Array.from(new Set(b3)));
+
+  const universe = new Set<string>(allSubjectIds);
+  for (const pool of explicitPools) {
+    for (const id of pool) universe.add(id);
+  }
+  if (universe.size < 3) return 0;
+
+  if (explicitPools.length === 0) {
+    const n = universe.size;
+    return (n * (n - 1) * (n - 2)) / 6;
+  }
+
+  if (explicitPools.length === 1) {
+    const explicitSet = new Set(explicitPools[0]);
+    const k = explicitSet.size;
+    if (k === 0) return 0;
+    const u = universe.size - k;
+    const c1 = k * ((u * (u - 1)) / 2);
+    const c2 = ((k * (k - 1)) / 2) * u;
+    const c3 = (k * (k - 1) * (k - 2)) / 6;
+    return c1 + c2 + c3;
+  }
+
+  // Exactly 1 wildcard basket and 2 explicit baskets
+  const [poolA, poolB] = explicitPools;
+  const abUnion = new Set<string>([...poolA, ...poolB]);
+  const outsideCount = Math.max(0, universe.size - abUnion.size);
+  const seenPairs = new Set<string>();
+  const seenTriples = new Set<string>();
+
+  for (const a of poolA) {
+    for (const b of poolB) {
+      if (a === b) continue;
+      const pairKey = a < b ? `${a}|${b}` : `${b}|${a}`;
+      seenPairs.add(pairKey);
+      for (const c of abUnion) {
+        if (c === a || c === b) continue;
+        seenTriples.add([a, b, c].sort().join('|'));
       }
     }
   }
-  return seen.size;
+
+  return seenPairs.size * outsideCount + seenTriples.size;
 }
 
 const BASKET_PERMUTATIONS: [SubjectBasketId, SubjectBasketId, SubjectBasketId][] = [
@@ -211,7 +271,9 @@ function evaluateBasketAssignment(
           status: 'unselected',
         };
       }
-      const isMatch = allowedSubjectIds.includes(chosenId);
+      const isMatch = isAllSubjectsPool(allowedSubjectIds)
+        ? true
+        : allowedSubjectIds.includes(chosenId);
       return {
         basketId,
         selectedSubjectId: chosenId,
@@ -242,8 +304,11 @@ function evaluateBasketAssignment(
       const targetBasket = perm[i];
       const subId = selectedByBasket[sourceBasket];
       if (!subId) continue;
+      const targetPool = getPathwayBasketPool(pathway, targetBasket);
       const allowedBaskets = getSubjectBaskets(subId, subjectById);
-      if (!allowedBaskets.includes(targetBasket)) {
+      const fitsTargetPool =
+        isAllSubjectsPool(targetPool) || targetPool.includes(subId);
+      if (!allowedBaskets.includes(targetBasket) && !fitsTargetPool) {
         validPlacement = false;
         break;
       }
@@ -307,6 +372,7 @@ export function evaluatePathway(
   }
 
   const formatNames = (ids: string[], sep = ' · ', maxNames = 3) => {
+    if (isAllSubjectsPool(ids)) return 'Any A/L subject';
     const slice = ids.slice(0, maxNames).map((id) => subjectById.get(id)?.name ?? id);
     return `${slice.join(sep)}${ids.length > maxNames ? '…' : ''}`;
   };
@@ -341,6 +407,9 @@ export function evaluatePathway(
 
     const describeBasketRequirement = (detail: BasketMatchDetail) => {
       const bLabel = getBasketLabel(detail.basketId);
+      if (isAllSubjectsPool(detail.allowedSubjectIds)) {
+        return `Any ${bLabel} subject`;
+      }
       if (detail.allowedSubjectIds.length === 0) {
         return `${bLabel} subject`;
       }
@@ -363,7 +432,9 @@ export function evaluatePathway(
     } else if (status === 'near-match') {
       const mismatch = mismatchedDetails[0];
       const bLabel = getBasketLabel(mismatch.basketId);
-      const allowedNames = formatNames(mismatch.allowedSubjectIds, ' or ', 3);
+      const allowedNames = isAllSubjectsPool(mismatch.allowedSubjectIds)
+        ? 'any A/L subject'
+        : formatNames(mismatch.allowedSubjectIds, ' or ', 3);
       summaryText = allowedNames
         ? `Swap ${bLabel} subject for ${allowedNames}`
         : `Swap ${bLabel} subject`;
@@ -381,8 +452,10 @@ export function evaluatePathway(
       status,
       basketDetails,
       matchedRequiredIds: matchedIds,
-      missingRequiredIds: [...mismatchedDetails, ...unselectedDetails].map(
-        (d) => d.allowedSubjectIds[0] ?? d.basketId
+      missingRequiredIds: [...mismatchedDetails, ...unselectedDetails].map((d) =>
+        isAllSubjectsPool(d.allowedSubjectIds)
+          ? d.basketId
+          : d.allowedSubjectIds[0] ?? d.basketId
       ),
       matchedElectiveIds: [],
       remainingElectivesNeeded: 0,
@@ -601,12 +674,20 @@ export function generateValidCombinationsPreview(
   maxSamples = 8
 ): string[] {
   if (hasBasketPools(pathway)) {
-    const b1 = pathway.basket1SubjectIds ?? [];
-    const b2 = pathway.basket2SubjectIds ?? [];
-    const b3 = pathway.basket3SubjectIds ?? [];
-    if (b1.length === 0 || b2.length === 0 || b3.length === 0) {
+    const b1Raw = pathway.basket1SubjectIds ?? [];
+    const b2Raw = pathway.basket2SubjectIds ?? [];
+    const b3Raw = pathway.basket3SubjectIds ?? [];
+    if (b1Raw.length === 0 || b2Raw.length === 0 || b3Raw.length === 0) {
       return [];
     }
+
+    const hasWildcard =
+      isAllSubjectsPool(b1Raw) || isAllSubjectsPool(b2Raw) || isAllSubjectsPool(b3Raw);
+    const allCatalogIds = Array.from(subjectById.keys());
+    const b1 = isAllSubjectsPool(b1Raw) ? allCatalogIds : b1Raw;
+    const b2 = isAllSubjectsPool(b2Raw) ? allCatalogIds : b2Raw;
+    const b3 = isAllSubjectsPool(b3Raw) ? allCatalogIds : b3Raw;
+
     const results: string[] = [];
     const seen = new Set<string>();
     for (const id1 of b1) {
@@ -622,6 +703,16 @@ export function generateValidCombinationsPreview(
           if (results.length >= maxSamples) return results;
         }
       }
+    }
+    if (results.length === 0 && hasWildcard) {
+      const describePool = (raw: string[]) => {
+        if (isAllSubjectsPool(raw)) return 'Any A/L Subject';
+        return raw
+          .slice(0, 2)
+          .map((id) => subjectById.get(id)?.name ?? id)
+          .join(' / ');
+      };
+      return [`${describePool(b1Raw)} + ${describePool(b2Raw)} + ${describePool(b3Raw)}`];
     }
     return results;
   }

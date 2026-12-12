@@ -50,6 +50,12 @@ export function formatSubjectBaskets(baskets: SubjectBasketId[]): string {
   return sorted.map((b) => getBasketLabel(b)).join(', ');
 }
 
+export const ALL_SUBJECTS_WILDCARD = '__ALL_SUBJECTS__';
+
+export function isAllSubjectsPool(ids: readonly string[] | undefined): boolean {
+  return Boolean(ids?.includes(ALL_SUBJECTS_WILDCARD));
+}
+
 const DEFAULT_BASKET_MAP: Record<string, SubjectBasketId> = {
   // Basket 1
   'combined-mathematics': 'basket-1',

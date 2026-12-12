@@ -15,12 +15,14 @@ import {
 } from 'firebase/firestore';
 import {
   AcademicStream,
+  ALL_SUBJECTS_WILDCARD,
   ALSubject,
   CatalogData,
   DegreeCourse,
   EligibilityPathway,
   FIELD_LIMITS,
   ID_PATTERN,
+  isAllSubjectsPool,
   isSubjectBasketId,
   normalizeSubjectBaskets,
   sortBasketIds,
@@ -75,18 +77,15 @@ function buildValidatedPathways(
 
   return sliced.map((raw, idx) => {
     const hydrated = subjectById ? hydratePathwayToBaskets(raw, subjectById) : raw;
-    const basket1SubjectIds = normalizeIdList(
-      hydrated.basket1SubjectIds,
-      FIELD_LIMITS.pathwayBasketMax
-    );
-    const basket2SubjectIds = normalizeIdList(
-      hydrated.basket2SubjectIds,
-      FIELD_LIMITS.pathwayBasketMax
-    );
-    const basket3SubjectIds = normalizeIdList(
-      hydrated.basket3SubjectIds,
-      FIELD_LIMITS.pathwayBasketMax
-    );
+    const normalizeBasketPool = (pool: string[] | undefined): string[] => {
+      if (isAllSubjectsPool(pool)) {
+        return [ALL_SUBJECTS_WILDCARD];
+      }
+      return normalizeIdList(pool, FIELD_LIMITS.pathwayBasketMax);
+    };
+    const basket1SubjectIds = normalizeBasketPool(hydrated.basket1SubjectIds);
+    const basket2SubjectIds = normalizeBasketPool(hydrated.basket2SubjectIds);
+    const basket3SubjectIds = normalizeBasketPool(hydrated.basket3SubjectIds);
 
     if (
       basket1SubjectIds.length === 0 ||
@@ -211,44 +210,7 @@ async function writeCatalogDocument(
       });
     }
   } catch (error) {
-    const pathways = Array.isArray(payload.pathways) ? (payload.pathways as EligibilityPathway[]) : [];
-    const totalPathwayIds = pathways.reduce(
-      (sum, p) =>
-        sum +
-        (p.streamIds?.length ?? 0) +
-        (p.basket1SubjectIds?.length ?? 0) +
-        (p.basket2SubjectIds?.length ?? 0) +
-        (p.basket3SubjectIds?.length ?? 0),
-      0
-    );
-    const allPathwayIdsValid = pathways.every(
-      (p) =>
-        typeof p.label === 'string' &&
-        p.label.length >= 1 &&
-        p.label.length <= FIELD_LIMITS.pathwayLabelMax &&
-        (p.streamIds ?? []).every((sid) => ID_PATTERN.test(sid) && sid.length <= FIELD_LIMITS.idMax) &&
-        (p.basket1SubjectIds ?? []).length >= 1 &&
-        (p.basket2SubjectIds ?? []).length >= 1 &&
-        (p.basket3SubjectIds ?? []).length >= 1 &&
-        [...(p.basket1SubjectIds ?? []), ...(p.basket2SubjectIds ?? []), ...(p.basket3SubjectIds ?? [])].every(
-          (sid) => ID_PATTERN.test(sid) && sid.length <= FIELD_LIMITS.idMax
-        )
-    );
-    handleFirestoreError(error, OperationType.UPDATE, path, {
-      writeMode: useUpdateDoc ? 'updateDoc' : 'setDoc',
-      hasValidId,
-      hasValidCreatedBy,
-      hasValidCreatedAt,
-      hasOnlyAllowedKeys,
-      hasNoNullValues,
-      existingKeys: Object.keys(existingData),
-      payloadKeys: Object.keys(payload),
-      pathwayCount: pathways.length,
-      totalPathwayIds,
-      allPathwayIdsValid,
-      universityId: typeof payload.universityId === 'string' ? payload.universityId : null,
-      durationType: payload.durationYears === undefined ? 'omitted' : typeof payload.durationYears,
-    });
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

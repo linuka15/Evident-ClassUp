@@ -32,6 +32,7 @@ import {
 } from '../lib/eligibility';
 import {
   AcademicStream,
+  ALL_SUBJECTS_WILDCARD,
   ALSubject,
   CatalogData,
   DegreeCourse,
@@ -39,6 +40,7 @@ import {
   FIELD_LIMITS,
   formatSubjectBaskets,
   ID_PATTERN,
+  isAllSubjectsPool,
   sortBasketIds,
   StudioStep,
   SUBJECT_BASKETS,
@@ -133,6 +135,7 @@ export function CatalogStudio() {
       basket3SubjectIds: [],
     },
   ]);
+  const [savedBasketDrafts, setSavedBasketDrafts] = useState<Record<string, string[]>>({});
 
   // --- Step 5: Bulk Import/Export state ---
   const [jsonInput, setJsonInput] = useState('');
@@ -143,6 +146,11 @@ export function CatalogStudio() {
     catalog.subjects.forEach((s) => map.set(s.id, s));
     return map;
   }, [catalog.subjects]);
+
+  const allCatalogSubjectIds = useMemo(
+    () => catalog.subjects.map((s) => s.id),
+    [catalog.subjects]
+  );
 
   const universityById = useMemo(() => {
     const map = new Map<string, University>();
@@ -477,6 +485,7 @@ export function CatalogStudio() {
     setCourseOverview('');
     setCoursePublished(true);
     setPathwaySubjectSearch('');
+    setSavedBasketDrafts({});
     setCoursePathways([
       {
         label: 'Primary 3-Basket Pathway',
@@ -509,7 +518,7 @@ export function CatalogStudio() {
     setCoursePathways((prev) =>
       prev.map((p, i) => {
         if (i !== pathwayIdx) return p;
-        const current = p[key] ?? [];
+        const current = (p[key] ?? []).filter((id) => id !== ALL_SUBJECTS_WILDCARD);
         const exists = current.includes(subjectId);
         if (!exists && current.length >= FIELD_LIMITS.pathwayBasketMax) {
           return p;
@@ -538,6 +547,45 @@ export function CatalogStudio() {
     updatePathway(pathwayIdx, {
       [key]: ids.slice(0, FIELD_LIMITS.pathwayBasketMax),
     });
+  };
+
+  const setPathwayBasketAllMode = (
+    pathwayIdx: number,
+    basketId: SubjectBasketId,
+    allSubjectsEnabled: boolean
+  ) => {
+    const key =
+      basketId === 'basket-1'
+        ? 'basket1SubjectIds'
+        : basketId === 'basket-2'
+        ? 'basket2SubjectIds'
+        : 'basket3SubjectIds';
+    const draftKey = `${pathwayIdx}:${basketId}`;
+    const existingPool = coursePathways[pathwayIdx]?.[key] ?? [];
+
+    if (allSubjectsEnabled && !isAllSubjectsPool(existingPool) && existingPool.length > 0) {
+      setSavedBasketDrafts((drafts) => ({ ...drafts, [draftKey]: existingPool }));
+    }
+
+    setCoursePathways((prev) =>
+      prev.map((p, i) => {
+        if (i !== pathwayIdx) return p;
+        const current = p[key] ?? [];
+        if (allSubjectsEnabled) {
+          return {
+            ...p,
+            [key]: [ALL_SUBJECTS_WILDCARD],
+          };
+        }
+        const restored = isAllSubjectsPool(current)
+          ? savedBasketDrafts[draftKey] ?? []
+          : current;
+        return {
+          ...p,
+          [key]: restored,
+        };
+      })
+    );
   };
 
   const handleSaveCourse = async (e: React.FormEvent) => {
@@ -613,6 +661,7 @@ export function CatalogStudio() {
     setCourseOverview(course.overview ?? '');
     setCoursePublished(course.isPublished);
     setPathwaySubjectSearch('');
+    setSavedBasketDrafts({});
     setCoursePathways(
       course.pathways.length > 0
         ? course.pathways.map((p) => hydratePathwayToBaskets(p, subjectById))
@@ -1829,7 +1878,10 @@ export function CatalogStudio() {
 
               {coursePathways.map((pathway, pIdx) => {
                 const combos = generateValidCombinationsPreview(pathway, subjectById, 6);
-                const totalCombos = countTotalBasketCombinations(pathway);
+                const totalCombos = countTotalBasketCombinations(
+                  pathway,
+                  allCatalogSubjectIds
+                );
                 const subFilter = pathwaySubjectSearch.trim().toLowerCase();
 
                 return (
@@ -1864,18 +1916,19 @@ export function CatalogStudio() {
                     <div className="space-y-3">
                       {SUBJECT_BASKETS.map((b) => {
                         const poolIds = getPathwayBasketPool(pathway, b.id);
+                        const isAllMode = isAllSubjectsPool(poolIds);
                         const basketSubjects = subjectsByBasket[b.id].filter(
                           (s) =>
                             !subFilter ||
                             s.name.toLowerCase().includes(subFilter) ||
                             s.code.toLowerCase().includes(subFilter)
                         );
-                        const isEmpty = poolIds.length === 0;
+                        const isEmpty = !isAllMode && poolIds.length === 0;
 
                         return (
                           <div
                             key={b.id}
-                            className={`bg-white border rounded-lg p-3 space-y-2 ${
+                            className={`bg-white border rounded-lg p-3 space-y-2.5 ${
                               isEmpty ? 'border-[#FDE68A]' : 'border-[#EBE6DF]'
                             }`}
                           >
@@ -1889,39 +1942,85 @@ export function CatalogStudio() {
                                     isEmpty ? 'text-[#B45309]' : 'text-[#14532D]'
                                   }`}
                                 >
-                                  ({poolIds.length} selected · Required ≥ 1)
+                                  {isAllMode
+                                    ? '(All Subjects · Existing & Future)'
+                                    : `(${poolIds.length} selected · Required ≥ 1)`}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-2 text-[11px]">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPathwayBasketList(
-                                      pIdx,
-                                      b.id,
-                                      subjectsByBasket[b.id].map((s) => s.id)
-                                    )
-                                  }
-                                  className="text-[#1E3A8A] hover:underline cursor-pointer"
-                                >
-                                  Select All
-                                </button>
-                                {poolIds.length > 0 && (
+                              {!isAllMode && (
+                                <div className="flex items-center gap-2 text-[11px]">
                                   <button
                                     type="button"
-                                    onClick={() => setPathwayBasketList(pIdx, b.id, [])}
-                                    className="text-[#57534E] hover:underline cursor-pointer"
+                                    onClick={() =>
+                                      setPathwayBasketList(
+                                        pIdx,
+                                        b.id,
+                                        subjectsByBasket[b.id].map((s) => s.id)
+                                      )
+                                    }
+                                    className="text-[#1E3A8A] hover:underline cursor-pointer"
                                   >
-                                    Clear
+                                    Select All
                                   </button>
-                                )}
-                              </div>
+                                  {poolIds.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setPathwayBasketList(pIdx, b.id, [])}
+                                      className="text-[#57534E] hover:underline cursor-pointer"
+                                    >
+                                      Clear
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                             </div>
 
-                            {basketSubjects.length === 0 ? (
+                            {/* Radio Selector: Specific Subjects vs All Subjects (Existing & Future) */}
+                            <div
+                              role="radiogroup"
+                              aria-label={`${b.label} subject mode`}
+                              className="flex flex-wrap items-center gap-4 text-xs pt-0.5"
+                            >
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1C1917]">
+                                <input
+                                  type="radio"
+                                  name={`pathway-${pIdx}-${b.id}-mode`}
+                                  checked={!isAllMode}
+                                  onChange={() =>
+                                    setPathwayBasketAllMode(pIdx, b.id, false)
+                                  }
+                                  className="text-[#1E3A8A] border-[#D6CEBE] focus:ring-[#1E3A8A]"
+                                />
+                                <span>Specific Subjects</span>
+                              </label>
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1C1917]">
+                                <input
+                                  type="radio"
+                                  name={`pathway-${pIdx}-${b.id}-mode`}
+                                  checked={isAllMode}
+                                  onChange={() =>
+                                    setPathwayBasketAllMode(pIdx, b.id, true)
+                                  }
+                                  className="text-[#1E3A8A] border-[#D6CEBE] focus:ring-[#1E3A8A]"
+                                />
+                                <span>
+                                  All Subjects (Auto-include existing &amp; future)
+                                </span>
+                              </label>
+                            </div>
+
+                            {isAllMode ? (
+                              <div className="rounded-md bg-[#F0FDF4] border border-[#BBF7D0] px-3 py-2 text-xs text-[#14532D] leading-relaxed">
+                                All A/L subjects enabled for {b.label}. All{' '}
+                                <span className="font-mono-tabular font-medium">
+                                  {catalog.subjects.length}
+                                </span>{' '}
+                                existing subjects and any new subjects added in the future will automatically match this basket.
+                              </div>
+                            ) : basketSubjects.length === 0 ? (
                               <p className="text-xs text-[#78716C] py-1">
                                 {subjectsByBasket[b.id].length === 0
-                                  ? `No subjects assigned to ${b.label} yet. Assign subjects in Step 02.`
+                                  ? `No subjects assigned to ${b.label} yet. Assign subjects in Step 02 or switch to All Subjects.`
                                   : `No ${b.label} subjects match "${pathwaySubjectSearch}".`}
                               </p>
                             ) : (
@@ -1960,7 +2059,7 @@ export function CatalogStudio() {
                       </span>
                       {combos.length > 0
                         ? combos.join('  |  ')
-                        : 'Select at least 1 subject from each of Basket 1, Basket 2, and Basket 3 above.'}
+                        : 'Select at least 1 subject (or All Subjects) for Basket 1, Basket 2, and Basket 3 above.'}
                     </div>
                   </div>
                 );

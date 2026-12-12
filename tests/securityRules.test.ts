@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { ALL_SUBJECTS_WILDCARD, ID_PATTERN } from '../src/types/catalog.ts';
+
 const root = path.resolve(import.meta.dirname, '..');
 const rules = fs.readFileSync(path.join(root, 'firestore.rules'), 'utf8');
 
@@ -42,6 +44,12 @@ describe('Firestore Security Rules & Project Audit', () => {
     assert.match(rules, /isValidIdList20Checked[\s\S]*sz <= 20[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
     assert.match(rules, /isValidIdList30NonEmptyChecked[\s\S]*sz >= 1 &&[\s\S]*sz <= 30[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
     assert.match(rules, /isValidFacultyList25Checked[\s\S]*sz <= 25[\s\S]*isValidString\(listVal\[0\], 1, 120\)[\s\S]*isValidString\(listVal\[sz - 1\], 1, 120\)/);
+  });
+
+  it('permits ALL_SUBJECTS_WILDCARD inside non-empty 3-basket lists under current Firestore rules', () => {
+    assert.ok(ID_PATTERN.test(ALL_SUBJECTS_WILDCARD));
+    assert.ok(ALL_SUBJECTS_WILDCARD.length >= 1 && ALL_SUBJECTS_WILDCARD.length <= 64);
+    assert.match(rules, /isValidIdList30NonEmptyChecked[\s\S]*sz >= 1/);
   });
 
   it('restricts university website URLs to http/https schemes', () => {

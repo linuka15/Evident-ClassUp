@@ -13,6 +13,7 @@ import { useCatalog } from '../context/CatalogContext';
 import {
   countTotalBasketCombinations,
   evaluateCourseEligibility,
+  evaluatePathway,
   generateValidCombinationsPreview,
   getPathwayBasketPool,
   hasBasketPools,
@@ -23,6 +24,7 @@ import {
   CourseMatchResult,
   formatSubjectBaskets,
   getBasketLabel,
+  isAllSubjectsPool,
   SUBJECT_BASKETS,
   SUBJECT_BASKET_IDS,
   SubjectBasketId,
@@ -62,6 +64,11 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     catalog.subjects.forEach((s) => map.set(s.id, s));
     return map;
   }, [catalog.subjects]);
+
+  const allCatalogSubjectIds = useMemo(
+    () => catalog.subjects.map((s) => s.id),
+    [catalog.subjects]
+  );
 
   const universityById = useMemo(() => {
     const map = new Map<string, University>();
@@ -139,41 +146,41 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
 
   const selectSubjectInBasket = (subject: ALSubject, fromSuggestion = false) => {
     setMandatoryWarning(false);
-    setSelectedByBasket((prev) => {
-      const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
-        (bId) => prev[bId] === subject.id
-      );
+    const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
+      (bId) => selectedByBasket[bId] === subject.id
+    );
 
-      const targetBasket: SubjectBasketId =
-        activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)
-          ? activeBasketTab
-          : currentBasketForSubject ??
-            subject.baskets.find((bId) => !prev[bId]) ??
-            subject.baskets[0] ??
-            'basket-1';
+    const targetBasket: SubjectBasketId =
+      activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)
+        ? activeBasketTab
+        : currentBasketForSubject ??
+          subject.baskets.find((bId) => !selectedByBasket[bId]) ??
+          subject.baskets[0] ??
+          'basket-1';
 
-      // Prevent picking the same multi-basket subject into a second basket
-      if (currentBasketForSubject && currentBasketForSubject !== targetBasket) {
-        return prev;
+    // Prevent picking the same multi-basket subject into a second basket
+    if (currentBasketForSubject && currentBasketForSubject !== targetBasket) {
+      return;
+    }
+
+    const alreadyInTarget = currentBasketForSubject === targetBasket;
+    if (alreadyInTarget && fromSuggestion) {
+      setSubjectSearch('');
+      setSubjectSuggestionsOpen(false);
+      return;
+    }
+
+    const nextValue = alreadyInTarget ? null : subject.id;
+    const nextSelected = { ...selectedByBasket, [targetBasket]: nextValue };
+    setSelectedByBasket(nextSelected);
+
+    // Auto-advance to next unselected basket if choosing from a single basket tab
+    if (nextValue && activeBasketTab !== 'all') {
+      const nextMissing = SUBJECT_BASKET_IDS.find((bId) => !nextSelected[bId]);
+      if (nextMissing) {
+        setActiveBasketTab(nextMissing);
       }
-
-      const alreadyInTarget = currentBasketForSubject === targetBasket;
-      if (alreadyInTarget && fromSuggestion) {
-        return prev;
-      }
-
-      const nextValue = alreadyInTarget ? null : subject.id;
-      const next = { ...prev, [targetBasket]: nextValue };
-
-      // Auto-advance to next unselected basket if choosing from a single basket tab
-      if (nextValue && activeBasketTab !== 'all') {
-        const nextMissing = SUBJECT_BASKET_IDS.find((bId) => !next[bId]);
-        if (nextMissing) {
-          setActiveBasketTab(nextMissing);
-        }
-      }
-      return next;
-    });
+    }
 
     if (fromSuggestion) {
       setSubjectSearch('');
@@ -1190,7 +1197,19 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                   subjectById,
                                   6
                                 );
-                                const totalCombos = countTotalBasketCombinations(pathway);
+                                const totalCombos = countTotalBasketCombinations(
+                                  pathway,
+                                  allCatalogSubjectIds
+                                );
+                                const pathwayEval = isAllThreeSelected
+                                  ? evaluatePathway(
+                                      pathway,
+                                      selectedStreamId,
+                                      selectedByBasket,
+                                      subjectById,
+                                      streamById
+                                    )
+                                  : null;
                                 return (
                                   <div
                                     key={idx}
@@ -1211,8 +1230,22 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                         {SUBJECT_BASKETS.map((b) => {
                                           const poolIds = getPathwayBasketPool(pathway, b.id);
-                                          const chosen = selectedByBasket[b.id];
-                                          const isMatched = chosen && poolIds.includes(chosen);
+                                          const isAllMode = isAllSubjectsPool(poolIds);
+                                          const basketDetail = pathwayEval?.basketDetails.find(
+                                            (d) => d.basketId === b.id
+                                          );
+                                          const chosen =
+                                            basketDetail?.selectedSubjectId ??
+                                            selectedByBasket[b.id];
+                                          const isMatched = basketDetail
+                                            ? basketDetail.status === 'matched'
+                                            : isAllMode
+                                            ? Boolean(chosen)
+                                            : Boolean(chosen && poolIds.includes(chosen));
+                                          const matchedSubject =
+                                            isAllThreeSelected && isMatched && chosen
+                                              ? subjectById.get(chosen)
+                                              : undefined;
                                           return (
                                             <div
                                               key={b.id}
@@ -1223,10 +1256,21 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                               }`}
                                             >
                                               <p className="font-semibold text-[#1C1917] mb-1">
-                                                {b.label} ({poolIds.length})
+                                                {b.label} (
+                                                {isAllMode
+                                                  ? `All ${catalog.subjects.length}`
+                                                  : poolIds.length}
+                                                )
                                               </p>
+                                              {matchedSubject && (
+                                                <p className="text-[11px] font-medium text-[#14532D] mb-1">
+                                                  Matched: {matchedSubject.name}
+                                                </p>
+                                              )}
                                               <p className="text-[#57534E] leading-relaxed">
-                                                {poolIds.length > 0
+                                                {isAllMode
+                                                  ? 'All A/L Subjects (existing & future)'
+                                                  : poolIds.length > 0
                                                   ? poolIds
                                                       .map((id) => subjectById.get(id)?.name ?? id)
                                                       .join(', ')
