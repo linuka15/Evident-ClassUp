@@ -8,7 +8,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // --- Primitive Helpers ---
+    // --- Shared Primitive Helpers ---
     function isValidId(rawId) {
       let id = rawId;
       return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
@@ -49,11 +49,6 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isValidWebsite(rawUrl) {
-      let url = rawUrl;
-      return url is string && (url == '' || (url.size() <= 250 && url.matches('^https?://.*')));
-    }
-
     function isValidCreatedByValue(rawVal) {
       let val = rawVal;
       return val is string && val.size() >= 1 && val.size() <= 128;
@@ -84,22 +79,6 @@ service cloud.firestore {
         ex.keys().hasOnly(allowedKeys);
     }
 
-    // --- Bounded List Validators (O(1) boundary element guards to stay well below Firestore's 1,000-expression limit) ---
-    function isValidIdList3Checked(listVal) {
-      let sz = listVal.size();
-      return sz <= 3 &&
-        (sz == 0 || (
-          isValidListId(listVal[0]) &&
-          (sz < 2 || isValidListId(listVal[1])) &&
-          (sz < 3 || isValidListId(listVal[2]))
-        ));
-    }
-
-    function isValidIdList3(rawList) {
-      let listVal = rawList;
-      return listVal is list && isValidIdList3Checked(listVal);
-    }
-
     function isValidIdList10Checked(listVal) {
       let sz = listVal.size();
       return sz <= 10 &&
@@ -128,187 +107,25 @@ service cloud.firestore {
       return listVal is list && isValidIdList20Checked(listVal);
     }
 
-    function isValidIdList30NonEmptyChecked(listVal) {
-      let sz = listVal.size();
-      return sz >= 1 &&
-        sz <= 30 &&
-        isValidListId(listVal[0]) &&
-        (sz == 1 || isValidListId(listVal[sz - 1]));
-    }
-
-    function isValidIdList30NonEmpty(rawList) {
-      let listVal = rawList;
-      return listVal is list && isValidIdList30NonEmptyChecked(listVal);
-    }
-
-    function isValidFacultyList25Checked(listVal) {
-      let sz = listVal.size();
-      return sz <= 25 &&
-        (sz == 0 || (
-          isValidString(listVal[0], 1, 120) &&
-          (sz == 1 || isValidString(listVal[sz - 1], 1, 120))
-        ));
-    }
-
-    function isValidFacultyList25(rawList) {
-      let listVal = rawList;
-      return listVal is list && isValidFacultyList25Checked(listVal);
-    }
-
-    function isValidPathwayMap(p) {
-      let keys = p.keys();
-      return keys.hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
-        keys.hasOnly([
-          'label',
-          'streamIds',
-          'basket1SubjectIds',
-          'basket2SubjectIds',
-          'basket3SubjectIds',
-          'requiredSubjectIds',
-          'electiveSubjectIds',
-          'electivePickCount'
-        ]) &&
-        isValidString(p.label, 1, 140) &&
-        isValidIdList10(p.streamIds) &&
-        isValidIdList30NonEmpty(p.basket1SubjectIds) &&
-        isValidIdList30NonEmpty(p.basket2SubjectIds) &&
-        isValidIdList30NonEmpty(p.basket3SubjectIds) &&
-        (!('requiredSubjectIds' in p) || isValidIdList3(p.requiredSubjectIds)) &&
-        (!('electiveSubjectIds' in p) || isValidIdList10(p.electiveSubjectIds)) &&
-        (!('electivePickCount' in p) || (p.electivePickCount is number && p.electivePickCount >= 0 && p.electivePickCount <= 3));
-    }
-
-    function isValidPathway(rawP) {
-      let p = rawP;
-      return p is map && isValidPathwayMap(p);
-    }
-
-    function isValidPathwayListChecked(pathways) {
-      let sz = pathways.size();
-      return sz >= 1 &&
-        sz <= 8 &&
-        isValidPathway(pathways[0]) &&
-        (sz < 2 || isValidPathway(pathways[1])) &&
-        (sz < 3 || isValidPathway(pathways[2])) &&
-        (sz < 4 || isValidPathway(pathways[3])) &&
-        (sz < 5 || isValidPathway(pathways[4])) &&
-        (sz < 6 || isValidPathway(pathways[5])) &&
-        (sz < 7 || isValidPathway(pathways[6])) &&
-        (sz < 8 || isValidPathway(pathways[7]));
-    }
-
-    function isValidPathwayList(rawPathways) {
-      let pathways = rawPathways;
-      return pathways is list && isValidPathwayListChecked(pathways);
-    }
-
-    // --- Entity Validation Blueprints ---
-    function isValidStream(raw) {
-      let data = raw;
-      let keys = data.keys();
-      return keys.hasAll(['id', 'name', 'code', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        keys.hasOnly(['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        isValidId(data.id) &&
-        isValidString(data.name, 1, 100) &&
-        isValidString(data.code, 1, 20) &&
-        (!('description' in data) || isValidString(data.description, 0, 300)) &&
-        data.sortOrder is number &&
-        data.isPublished is bool &&
-        isValidString(data.createdBy, 1, 128) &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidBasketId(val) {
-      return val in ['basket-1', 'basket-2', 'basket-3'];
-    }
-
-    function isValidBasketList3NonEmptyChecked(listVal) {
-      let sz = listVal.size();
-      return sz >= 1 &&
-        sz <= 3 &&
-        isValidBasketId(listVal[0]) &&
-        (sz < 2 || (isValidBasketId(listVal[1]) &&
-          (sz < 3 || isValidBasketId(listVal[2]))
-        ));
-    }
-
-    function isValidBasketList3NonEmpty(rawList) {
-      let listVal = rawList;
-      return listVal is list && isValidBasketList3NonEmptyChecked(listVal);
-    }
-
-    function isValidSubject(raw) {
-      let data = raw;
-      let keys = data.keys();
-      return keys.hasAll(['id', 'name', 'code', 'baskets', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        keys.hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        isValidId(data.id) &&
-        isValidString(data.name, 1, 100) &&
-        isValidString(data.code, 1, 20) &&
-        isValidBasketList3NonEmpty(data.baskets) &&
-        (!('basket' in data) || isValidBasketId(data.basket)) &&
-        isValidIdList10(data.streamIds) &&
-        data.isCommon is bool &&
-        data.isPublished is bool &&
-        isValidString(data.createdBy, 1, 128) &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidUniversity(raw) {
-      let data = raw;
-      let keys = data.keys();
-      return keys.hasAll(['id', 'name', 'shortCode', 'city', 'type', 'faculties', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        keys.hasOnly(['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        isValidId(data.id) &&
-        isValidString(data.name, 1, 160) &&
-        isValidString(data.shortCode, 1, 20) &&
-        isValidString(data.city, 1, 80) &&
-        (!('province' in data) || isValidString(data.province, 0, 80)) &&
-        data.type in ['State University', 'Institute', 'Campus', 'Private / Degree Awarding', 'Other'] &&
-        isValidFacultyList25(data.faculties) &&
-        (!('website' in data) || isValidWebsite(data.website)) &&
-        (!('notes' in data) || isValidString(data.notes, 0, 500)) &&
-        data.isPublished is bool &&
-        isValidString(data.createdBy, 1, 128) &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidDegreeCourse(raw) {
-      let data = raw;
-      let keys = data.keys();
-      return keys.hasAll(['id', 'name', 'courseCode', 'universityId', 'allowedStreamIds', 'pathways', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        keys.hasOnly(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-        isValidId(data.id) &&
-        isValidString(data.name, 1, 180) &&
-        isValidString(data.courseCode, 1, 30) &&
-        isValidId(data.universityId) &&
-        (!('facultyName' in data) || isValidString(data.facultyName, 0, 120)) &&
-        isValidIdList10(data.allowedStreamIds) &&
-        isValidPathwayList(data.pathways) &&
-        (!('durationYears' in data) || (data.durationYears is number && data.durationYears >= 1 && data.durationYears <= 10)) &&
-        (!('medium' in data) || isValidString(data.medium, 0, 60)) &&
-        (!('overview' in data) || isValidString(data.overview, 0, 1200)) &&
-        data.isPublished is bool &&
-        isValidString(data.createdBy, 1, 128) &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidAdminUser(data) {
-      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
-        isValidString(data.uid, 1, 128) &&
-        isValidString(data.email, 3, 200) &&
-        data.role == 'admin' &&
-        data.createdAt is timestamp;
-    }
-
-    // --- Collection Rules ---
+    // --- Collection Rules (entity validators scoped inside match blocks) ---
 
     match /streams/{streamId} {
+      function isValidStream(raw) {
+        let data = raw;
+        let keys = data.keys();
+        return keys.hasAll(['id', 'name', 'code', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          keys.hasOnly(['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          isValidId(data.id) &&
+          isValidString(data.name, 1, 100) &&
+          isValidString(data.code, 1, 20) &&
+          (!('description' in data) || isValidString(data.description, 0, 300)) &&
+          data.sortOrder is number &&
+          data.isPublished is bool &&
+          isValidString(data.createdBy, 1, 128) &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+      }
+
       allow get: if isValidId(streamId) && (existing().isPublished == true || isAdmin());
       allow list: if resource.data.isPublished == true || isAdmin();
       allow create: if isAdmin() &&
@@ -330,6 +147,43 @@ service cloud.firestore {
     }
 
     match /subjects/{subjectId} {
+      function isValidBasketId(val) {
+        return val in ['basket-1', 'basket-2', 'basket-3'];
+      }
+
+      function isValidBasketList3NonEmptyChecked(listVal) {
+        let sz = listVal.size();
+        return sz >= 1 &&
+          sz <= 3 &&
+          isValidBasketId(listVal[0]) &&
+          (sz < 2 || (isValidBasketId(listVal[1]) &&
+            (sz < 3 || isValidBasketId(listVal[2]))
+          ));
+      }
+
+      function isValidBasketList3NonEmpty(rawList) {
+        let listVal = rawList;
+        return listVal is list && isValidBasketList3NonEmptyChecked(listVal);
+      }
+
+      function isValidSubject(raw) {
+        let data = raw;
+        let keys = data.keys();
+        return keys.hasAll(['id', 'name', 'code', 'baskets', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          keys.hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          isValidId(data.id) &&
+          isValidString(data.name, 1, 100) &&
+          isValidString(data.code, 1, 20) &&
+          isValidBasketList3NonEmpty(data.baskets) &&
+          (!('basket' in data) || isValidBasketId(data.basket)) &&
+          isValidIdList10(data.streamIds) &&
+          data.isCommon is bool &&
+          data.isPublished is bool &&
+          isValidString(data.createdBy, 1, 128) &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+      }
+
       allow get: if isValidId(subjectId) && (existing().isPublished == true || isAdmin());
       allow list: if resource.data.isPublished == true || isAdmin();
       allow create: if isAdmin() &&
@@ -351,6 +205,45 @@ service cloud.firestore {
     }
 
     match /universities/{universityId} {
+      function isValidWebsite(rawUrl) {
+        let url = rawUrl;
+        return url is string && (url == '' || (url.size() <= 250 && url.matches('^https?://.*')));
+      }
+
+      function isValidFacultyList25Checked(listVal) {
+        let sz = listVal.size();
+        return sz <= 25 &&
+          (sz == 0 || (
+            isValidString(listVal[0], 1, 120) &&
+            (sz == 1 || isValidString(listVal[sz - 1], 1, 120))
+          ));
+      }
+
+      function isValidFacultyList25(rawList) {
+        let listVal = rawList;
+        return listVal is list && isValidFacultyList25Checked(listVal);
+      }
+
+      function isValidUniversity(raw) {
+        let data = raw;
+        let keys = data.keys();
+        return keys.hasAll(['id', 'name', 'shortCode', 'city', 'type', 'faculties', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          keys.hasOnly(['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          isValidId(data.id) &&
+          isValidString(data.name, 1, 160) &&
+          isValidString(data.shortCode, 1, 20) &&
+          isValidString(data.city, 1, 80) &&
+          (!('province' in data) || isValidString(data.province, 0, 80)) &&
+          data.type in ['State University', 'Institute', 'Campus', 'Private / Degree Awarding', 'Other'] &&
+          isValidFacultyList25(data.faculties) &&
+          (!('website' in data) || isValidWebsite(data.website)) &&
+          (!('notes' in data) || isValidString(data.notes, 0, 500)) &&
+          data.isPublished is bool &&
+          isValidString(data.createdBy, 1, 128) &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+      }
+
       allow get: if isValidId(universityId) && (existing().isPublished == true || isAdmin());
       allow list: if resource.data.isPublished == true || isAdmin();
       allow create: if isAdmin() &&
@@ -372,6 +265,163 @@ service cloud.firestore {
     }
 
     match /courses/{courseId} {
+      function isValidIdList3Checked(listVal) {
+        let sz = listVal.size();
+        return sz <= 3 &&
+          (sz == 0 || (
+            isValidListId(listVal[0]) &&
+            (sz < 2 || isValidListId(listVal[1])) &&
+            (sz < 3 || isValidListId(listVal[2]))
+          ));
+      }
+
+      function isValidIdList3(rawList) {
+        let listVal = rawList;
+        return listVal is list && isValidIdList3Checked(listVal);
+      }
+
+      function isValidIdList30NonEmptyChecked(listVal) {
+        let sz = listVal.size();
+        return sz >= 1 &&
+          sz <= 30 &&
+          isValidListId(listVal[0]) &&
+          (sz == 1 || isValidListId(listVal[sz - 1]));
+      }
+
+      function isValidIdList30NonEmpty(rawList) {
+        let listVal = rawList;
+        return listVal is list && isValidIdList30NonEmptyChecked(listVal);
+      }
+
+      function isValidPathwayMap(p) {
+        let keys = p.keys();
+        return keys.hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
+          keys.hasOnly([
+            'label',
+            'streamIds',
+            'basket1SubjectIds',
+            'basket2SubjectIds',
+            'basket3SubjectIds',
+            'requiredSubjectIds',
+            'electiveSubjectIds',
+            'electivePickCount'
+          ]) &&
+          isValidString(p.label, 1, 140) &&
+          isValidIdList10(p.streamIds) &&
+          isValidIdList30NonEmpty(p.basket1SubjectIds) &&
+          isValidIdList30NonEmpty(p.basket2SubjectIds) &&
+          isValidIdList30NonEmpty(p.basket3SubjectIds) &&
+          (!('requiredSubjectIds' in p) || isValidIdList3(p.requiredSubjectIds)) &&
+          (!('electiveSubjectIds' in p) || isValidIdList10(p.electiveSubjectIds)) &&
+          (!('electivePickCount' in p) || (p.electivePickCount is number && p.electivePickCount >= 0 && p.electivePickCount <= 3));
+      }
+
+      function isValidPathway(rawP) {
+        let p = rawP;
+        return p is map && isValidPathwayMap(p);
+      }
+
+      function isValidLiteBasket(b) {
+        return b is list && b.size() >= 1 && b.size() <= 30 && b[0] is string;
+      }
+
+      function isValidCompactBasket(b) {
+        return b is list && b.size() >= 1 && b.size() <= 30;
+      }
+
+      function isValidPathwayLite(rawP) {
+        let p = rawP;
+        return p is map &&
+          p.keys().hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
+          p.keys().hasOnly([
+            'label',
+            'streamIds',
+            'basket1SubjectIds',
+            'basket2SubjectIds',
+            'basket3SubjectIds',
+            'requiredSubjectIds',
+            'electiveSubjectIds',
+            'electivePickCount'
+          ]) &&
+          p.label is string && p.label.size() >= 1 && p.label.size() <= 140 &&
+          p.streamIds is list && p.streamIds.size() <= 10 &&
+          isValidLiteBasket(p.basket1SubjectIds) &&
+          isValidLiteBasket(p.basket2SubjectIds) &&
+          isValidLiteBasket(p.basket3SubjectIds);
+      }
+
+      function isValidPathwayCompact(rawP) {
+        let p = rawP;
+        return p is map &&
+          p.keys().hasOnly([
+            'label',
+            'streamIds',
+            'basket1SubjectIds',
+            'basket2SubjectIds',
+            'basket3SubjectIds',
+            'requiredSubjectIds',
+            'electiveSubjectIds',
+            'electivePickCount'
+          ]) &&
+          p.label is string && p.label.size() >= 1 && p.label.size() <= 140 &&
+          p.streamIds is list && p.streamIds.size() <= 10 &&
+          isValidCompactBasket(p.basket1SubjectIds) &&
+          isValidCompactBasket(p.basket2SubjectIds) &&
+          isValidCompactBasket(p.basket3SubjectIds);
+      }
+
+      function isValidPathwayListChecked(pathways) {
+        let sz = pathways.size();
+        return sz >= 1 &&
+          sz <= 8 &&
+          (sz > 2 || (
+            isValidPathway(pathways[0]) &&
+            (sz < 2 || isValidPathway(pathways[1]))
+          )) &&
+          (sz <= 2 || sz > 4 || (
+            isValidPathwayLite(pathways[0]) &&
+            isValidPathwayLite(pathways[1]) &&
+            isValidPathwayLite(pathways[2]) &&
+            (sz < 4 || isValidPathwayLite(pathways[3]))
+          )) &&
+          (sz <= 4 || (
+            isValidPathwayCompact(pathways[0]) &&
+            isValidPathwayCompact(pathways[1]) &&
+            isValidPathwayCompact(pathways[2]) &&
+            isValidPathwayCompact(pathways[3]) &&
+            isValidPathwayCompact(pathways[4]) &&
+            (sz < 6 || isValidPathwayCompact(pathways[5])) &&
+            (sz < 7 || isValidPathwayCompact(pathways[6])) &&
+            (sz < 8 || isValidPathwayCompact(pathways[7]))
+          ));
+      }
+
+      function isValidPathwayList(rawPathways) {
+        let pathways = rawPathways;
+        return pathways is list && isValidPathwayListChecked(pathways);
+      }
+
+      function isValidDegreeCourse(raw) {
+        let data = raw;
+        let keys = data.keys();
+        return keys.hasAll(['id', 'name', 'courseCode', 'universityId', 'allowedStreamIds', 'pathways', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          keys.hasOnly(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          data.id is string &&
+          isValidString(data.name, 1, 180) &&
+          isValidString(data.courseCode, 1, 30) &&
+          isValidId(data.universityId) &&
+          (!('facultyName' in data) || (data.facultyName is string && data.facultyName.size() <= 120)) &&
+          isValidIdList10(data.allowedStreamIds) &&
+          isValidPathwayList(data.pathways) &&
+          (!('durationYears' in data) || (data.durationYears is number && data.durationYears >= 1 && data.durationYears <= 10)) &&
+          (!('medium' in data) || (data.medium is string && data.medium.size() <= 60)) &&
+          (!('overview' in data) || (data.overview is string && data.overview.size() <= 1200)) &&
+          data.isPublished is bool &&
+          data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+      }
+
       allow get: if isValidId(courseId) && (existing().isPublished == true || isAdmin());
       allow list: if resource.data.isPublished == true || isAdmin();
       allow create: if isAdmin() &&
@@ -391,6 +441,15 @@ service cloud.firestore {
     }
 
     match /admins/{adminUid} {
+      function isValidAdminUser(data) {
+        return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+          data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+          isValidString(data.uid, 1, 128) &&
+          isValidString(data.email, 3, 200) &&
+          data.role == 'admin' &&
+          data.createdAt is timestamp;
+      }
+
       allow get: if isSignedIn() && (request.auth.uid == adminUid || isAdmin());
       allow list: if isAdmin();
       allow create: if isAdmin() &&

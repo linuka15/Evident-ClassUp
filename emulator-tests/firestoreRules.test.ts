@@ -271,6 +271,27 @@ describe('Firestore Emulator Security Rules Tests', () => {
       })
     );
 
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'courses', 'kln-mit-8-pathways'), {
+        ...buildValidCourse('kln-mit-8-pathways', 'uom', ADMIN_UID),
+        pathways: Array.from({ length: 8 }, (_, idx) => ({
+          label: `Pathway ${idx + 1}`,
+          streamIds: ['physical-science'],
+          basket1SubjectIds: ['combined-mathematics', 'higher-mathematics'],
+          basket2SubjectIds: ['physics'],
+          basket3SubjectIds: ['__ALL_SUBJECTS__'],
+        })),
+      })
+    );
+
+    await assertSucceeds(
+      updateDoc(doc(adminDb, 'courses', 'kln-mit-8-pathways'), {
+        overview: 'Updated multi-pathway degree course overview.',
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'kln-mit-8-pathways')));
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-wildcard')));
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-cs')));
   });

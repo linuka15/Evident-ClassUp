@@ -27,10 +27,18 @@ describe('Firestore Security Rules & Project Audit', () => {
   });
 
   it('validates all 8 pathways in isValidPathwayList, not only index 0', () => {
+    assert.ok(rules.includes('isValidPathway(pathways[0])'));
+    assert.ok(rules.includes('isValidPathway(pathways[1])'));
+    for (let i = 0; i < 4; i++) {
+      assert.ok(
+        rules.includes(`isValidPathwayLite(pathways[${i}])`),
+        `Expected pathways[${i}] to be validated by isValidPathwayLite in firestore.rules`
+      );
+    }
     for (let i = 0; i < 8; i++) {
       assert.ok(
-        rules.includes(`isValidPathway(pathways[${i}])`),
-        `Expected pathways[${i}] to be validated in firestore.rules`
+        rules.includes(`isValidPathwayCompact(pathways[${i}])`),
+        `Expected pathways[${i}] to be validated by isValidPathwayCompact in firestore.rules`
       );
     }
   });
