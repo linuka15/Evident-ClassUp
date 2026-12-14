@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
 import {
+  buildSubjectConflictMap,
   countTotalBasketCombinations,
   evaluateCourseEligibility,
   evaluatePathway,
@@ -64,6 +65,11 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     catalog.subjects.forEach((s) => map.set(s.id, s));
     return map;
   }, [catalog.subjects]);
+
+  const subjectConflictMap = useMemo(
+    () => buildSubjectConflictMap(catalog.subjects),
+    [catalog.subjects]
+  );
 
   const allCatalogSubjectIds = useMemo(
     () => catalog.subjects.map((s) => s.id),
@@ -144,19 +150,43 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     });
   }, [catalog.subjects, activeBasketTab, selectedStreamId, showAllStreamSubjects, subjectSearch]);
 
+  const resolveTargetBasket = (subject: ALSubject): SubjectBasketId => {
+    const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
+      (bId) => selectedByBasket[bId] === subject.id
+    );
+    return activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)
+      ? activeBasketTab
+      : currentBasketForSubject ??
+        subject.baskets.find((bId) => !selectedByBasket[bId]) ??
+        subject.baskets[0] ??
+        'basket-1';
+  };
+
+  const getConflictsForCandidate = (
+    subject: ALSubject,
+    targetBasket: SubjectBasketId
+  ): ALSubject[] => {
+    const conflictIds = subjectConflictMap.get(subject.id);
+    if (!conflictIds || conflictIds.size === 0) return [];
+    const conflicts: ALSubject[] = [];
+    for (const bId of SUBJECT_BASKET_IDS) {
+      if (bId === targetBasket) continue;
+      const otherId = selectedByBasket[bId];
+      if (otherId && conflictIds.has(otherId)) {
+        const otherSub = subjectById.get(otherId);
+        if (otherSub) conflicts.push(otherSub);
+      }
+    }
+    return conflicts;
+  };
+
   const selectSubjectInBasket = (subject: ALSubject, fromSuggestion = false) => {
     setMandatoryWarning(false);
     const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
       (bId) => selectedByBasket[bId] === subject.id
     );
 
-    const targetBasket: SubjectBasketId =
-      activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)
-        ? activeBasketTab
-        : currentBasketForSubject ??
-          subject.baskets.find((bId) => !selectedByBasket[bId]) ??
-          subject.baskets[0] ??
-          'basket-1';
+    const targetBasket = resolveTargetBasket(subject);
 
     // Prevent picking the same multi-basket subject into a second basket
     if (currentBasketForSubject && currentBasketForSubject !== targetBasket) {
@@ -164,6 +194,9 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     }
 
     const alreadyInTarget = currentBasketForSubject === targetBasket;
+    if (!alreadyInTarget && getConflictsForCandidate(subject, targetBasket).length > 0) {
+      return;
+    }
     if (alreadyInTarget && fromSuggestion) {
       setSubjectSearch('');
       setSubjectSuggestionsOpen(false);
@@ -578,7 +611,15 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       setSubjectSuggestionsOpen(false);
                     } else if (e.key === 'Enter' && subjectSuggestions.length > 0) {
                       e.preventDefault();
-                      selectSubjectInBasket(subjectSuggestions[0], true);
+                      const firstSelectable = subjectSuggestions.find((s) => {
+                        if (selectedBasketOfSubject.has(s.id)) return false;
+                        return (
+                          getConflictsForCandidate(s, resolveTargetBasket(s)).length === 0
+                        );
+                      });
+                      if (firstSelectable) {
+                        selectSubjectInBasket(firstSelectable, true);
+                      }
                     }
                   }}
                   placeholder="Type subject name or code for suggestions…"
@@ -615,19 +656,24 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       subjectSuggestions.map((sub) => {
                         const chosenBasket = selectedBasketOfSubject.get(sub.id);
                         const isChosen = Boolean(chosenBasket);
+                        const conflicts = isChosen
+                          ? []
+                          : getConflictsForCandidate(sub, resolveTargetBasket(sub));
+                        const hasConflict = conflicts.length > 0;
+                        const isDisabled = isChosen || hasConflict;
                         return (
                           <button
                             key={sub.id}
                             type="button"
                             role="option"
-                            disabled={isChosen}
+                            disabled={isDisabled}
                             aria-selected={isChosen}
                             onMouseDown={(e) => {
                               e.preventDefault();
-                              if (!isChosen) selectSubjectInBasket(sub, true);
+                              if (!isDisabled) selectSubjectInBasket(sub, true);
                             }}
                             className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 ${
-                              isChosen
+                              isDisabled
                                 ? 'bg-[#FBF9F5] opacity-75 cursor-not-allowed'
                                 : 'hover:bg-[#FBF9F5] cursor-pointer'
                             }`}
@@ -644,6 +690,10 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#14532D] shrink-0">
                                 <Check className="w-3.5 h-3.5" />
                                 Selected in {getBasketLabel(chosenBasket)}
+                              </span>
+                            ) : hasConflict ? (
+                              <span className="text-[11px] font-medium text-[#B45309] shrink-0 text-right">
+                                Conflicts with {conflicts.map((c) => c.name).join(', ')}
                               </span>
                             ) : (
                               <span className="text-[11px] text-[#1E3A8A] font-medium shrink-0">
@@ -727,17 +777,27 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       Boolean(chosenBasket) &&
                       activeBasketTab !== 'all' &&
                       chosenBasket !== activeBasketTab;
+                    const targetBasket =
+                      activeBasketTab !== 'all'
+                        ? activeBasketTab
+                        : resolveTargetBasket(subject);
+                    const conflicts =
+                      isSelectedHere || isLockedElsewhere
+                        ? []
+                        : getConflictsForCandidate(subject, targetBasket);
+                    const hasConflict = conflicts.length > 0;
+                    const isDisabled = isLockedElsewhere || hasConflict;
 
                     return (
                       <button
                         key={subject.id}
                         type="button"
-                        disabled={isLockedElsewhere}
+                        disabled={isDisabled}
                         onClick={() => selectSubjectInBasket(subject)}
                         className={`w-full min-h-[40px] px-3 py-2 rounded-lg border text-left text-sm flex items-center justify-between gap-2 transition-colors ${
                           isSelectedHere
                             ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] cursor-pointer'
-                            : isLockedElsewhere
+                            : isDisabled
                             ? 'bg-[#FBF9F5] text-[#78716C] border-dashed border-[#D6CEBE] opacity-75 cursor-not-allowed'
                             : 'bg-white text-[#1C1917] border-[#EBE6DF] hover:bg-[#FBF9F5] hover:border-[#D6CEBE] cursor-pointer'
                         }`}
@@ -747,6 +807,10 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                           {isLockedElsewhere && chosenBasket ? (
                             <span className="text-[11px] text-[#B45309] block">
                               Already selected in {getBasketLabel(chosenBasket)}
+                            </span>
+                          ) : hasConflict ? (
+                            <span className="text-[11px] text-[#B45309] block">
+                              Conflicts with {conflicts.map((c) => c.name).join(', ')}
                             </span>
                           ) : activeBasketTab === 'all' ? (
                             <span
@@ -1231,7 +1295,8 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                 const totalCombos = countTotalBasketCombinations(
                                   pathway,
                                   allCatalogSubjectIds,
-                                  result.course.excludedSubjectGroups
+                                  result.course.excludedSubjectGroups,
+                                  subjectById
                                 );
                                 const pathwayEval = isAllThreeSelected
                                   ? evaluatePathway(

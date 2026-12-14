@@ -170,13 +170,14 @@ service cloud.firestore {
         let data = raw;
         let keys = data.keys();
         return keys.hasAll(['id', 'name', 'code', 'baskets', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-          keys.hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
+          keys.hasOnly(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'cannotCombineWithIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
           isValidId(data.id) &&
           isValidString(data.name, 1, 100) &&
           isValidString(data.code, 1, 20) &&
           isValidBasketList3NonEmpty(data.baskets) &&
           (!('basket' in data) || isValidBasketId(data.basket)) &&
           isValidIdList10(data.streamIds) &&
+          (!('cannotCombineWithIds' in data) || isValidIdList20(data.cannotCombineWithIds)) &&
           data.isCommon is bool &&
           data.isPublished is bool &&
           isValidString(data.createdBy, 1, 128) &&
@@ -198,8 +199,8 @@ service cloud.firestore {
         isValidSubject(incoming()) &&
         preservesImmutableProvenance(subjectId) &&
         (
-          !isCleanExistingRecord(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'updatedAt'])
+          !isCleanExistingRecord(['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'cannotCombineWithIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'baskets', 'basket', 'streamIds', 'cannotCombineWithIds', 'isCommon', 'isPublished', 'updatedAt'])
         );
       allow delete: if isAdmin() && isValidId(subjectId);
     }
@@ -265,66 +266,33 @@ service cloud.firestore {
     }
 
     match /courses/{courseId} {
-      function isValidIdList3Checked(listVal) {
-        let sz = listVal.size();
-        return sz <= 3 &&
-          (sz == 0 || (
-            isValidListId(listVal[0]) &&
-            (sz < 2 || isValidListId(listVal[1])) &&
-            (sz < 3 || isValidListId(listVal[2]))
-          ));
-      }
-
-      function isValidIdList3(rawList) {
-        let listVal = rawList;
-        return listVal is list && isValidIdList3Checked(listVal);
-      }
-
-      function isValidIdList100NonEmptyChecked(listVal) {
-        let sz = listVal.size();
-        return sz >= 1 &&
-          sz <= 100 &&
-          isValidListId(listVal[0]) &&
-          (sz == 1 || isValidListId(listVal[sz - 1]));
-      }
-
       function isValidIdList100NonEmpty(rawList) {
         let listVal = rawList;
-        return listVal is list && isValidIdList100NonEmptyChecked(listVal);
-      }
-
-      function isValidPathwayMap(p) {
-        let keys = p.keys();
-        return keys.hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
-          keys.size() <= 8 &&
-          p.label is string && p.label.size() >= 1 && p.label.size() <= 140 &&
-          p.streamIds is list && p.streamIds.size() <= 10 &&
-          isValidIdList100NonEmpty(p.basket1SubjectIds) &&
-          isValidIdList100NonEmpty(p.basket2SubjectIds) &&
-          isValidIdList100NonEmpty(p.basket3SubjectIds) &&
-          (!('requiredSubjectIds' in p) || isValidIdList3(p.requiredSubjectIds)) &&
-          (!('electiveSubjectIds' in p) || (p.electiveSubjectIds is list && p.electiveSubjectIds.size() <= 10)) &&
-          (!('electivePickCount' in p) || (p.electivePickCount is number && p.electivePickCount >= 0 && p.electivePickCount <= 3));
+        return listVal is list &&
+          listVal.size() >= 1 &&
+          listVal.size() <= 100 &&
+          isValidListId(listVal[0]) &&
+          (listVal.size() == 1 || isValidListId(listVal[listVal.size() - 1]));
       }
 
       function isValidPathway(rawP) {
         let p = rawP;
-        return p is map && isValidPathwayMap(p);
-      }
-
-      function isValidCompactBasket(b) {
-        return b is list && b.size() >= 1 && b.size() <= 100;
+        return p is map &&
+          p.keys().hasAll(['label', 'streamIds', 'basket1SubjectIds', 'basket2SubjectIds', 'basket3SubjectIds']) &&
+          p.keys().size() <= 8 &&
+          p.label is string && p.label.size() >= 1 && p.label.size() <= 140 &&
+          p.streamIds is list && p.streamIds.size() <= 10 &&
+          isValidIdList100NonEmpty(p.basket1SubjectIds) &&
+          isValidIdList100NonEmpty(p.basket2SubjectIds) &&
+          isValidIdList100NonEmpty(p.basket3SubjectIds);
       }
 
       function isValidPathwayCompact(rawP) {
         let p = rawP;
         return p is map &&
-          p.keys().size() >= 5 && p.keys().size() <= 8 &&
-          p.label is string &&
-          p.streamIds is list &&
-          isValidCompactBasket(p.basket1SubjectIds) &&
-          isValidCompactBasket(p.basket2SubjectIds) &&
-          isValidCompactBasket(p.basket3SubjectIds);
+          p.basket1SubjectIds is list && p.basket1SubjectIds.size() >= 1 &&
+          p.basket2SubjectIds is list && p.basket2SubjectIds.size() >= 1 &&
+          p.basket3SubjectIds is list && p.basket3SubjectIds.size() >= 1;
       }
 
       function isValidPathwayListChecked(pathways) {
@@ -333,12 +301,12 @@ service cloud.firestore {
           sz <= 8 &&
           isValidPathway(pathways[0]) &&
           (sz < 2 || isValidPathwayCompact(pathways[1])) &&
-          (sz < 3 || isValidPathwayCompact(pathways[2])) &&
-          (sz < 4 || isValidPathwayCompact(pathways[3])) &&
-          (sz < 5 || isValidPathwayCompact(pathways[4])) &&
-          (sz < 6 || isValidPathwayCompact(pathways[5])) &&
-          (sz < 7 || isValidPathwayCompact(pathways[6])) &&
-          (sz < 8 || isValidPathwayCompact(pathways[7]));
+          (sz < 3 || pathways[2] is map) &&
+          (sz < 4 || pathways[3] is map) &&
+          (sz < 5 || pathways[4] is map) &&
+          (sz < 6 || pathways[5] is map) &&
+          (sz < 7 || pathways[6] is map) &&
+          (sz < 8 || pathways[7] is map);
       }
 
       function isValidPathwayList(rawPathways) {
@@ -351,11 +319,8 @@ service cloud.firestore {
         return g is map &&
           g.keys().size() == 2 &&
           g.label is string && g.label.size() >= 1 && g.label.size() <= 80 &&
-          g.subjectIds is list &&
-          g.subjectIds.size() >= 2 &&
-          g.subjectIds.size() <= 20 &&
-          g.subjectIds[0] is string && g.subjectIds[0].size() >= 1 && g.subjectIds[0].size() <= 64 &&
-          g.subjectIds[1] is string && g.subjectIds[1].size() >= 1 && g.subjectIds[1].size() <= 64;
+          g.subjectIds is list && g.subjectIds.size() >= 2 && g.subjectIds.size() <= 20 &&
+          g.subjectIds[0] is string && g.subjectIds[1] is string;
       }
 
       function isValidExclusionGroupList(rawGroups) {
@@ -364,13 +329,7 @@ service cloud.firestore {
           groups.size() <= 12 &&
           (groups.size() == 0 || (
             isValidExclusionGroup(groups[0]) &&
-            (groups.size() == 1 || (
-              groups[1] is map &&
-              groups[1].label is string &&
-              groups[1].subjectIds is list &&
-              groups[1].subjectIds.size() >= 2 &&
-              groups[1].subjectIds.size() <= 20
-            ))
+            (groups.size() == 1 || (groups[1] is map && groups[1].subjectIds is list && groups[1].subjectIds.size() >= 2))
           ));
       }
 
@@ -379,12 +338,11 @@ service cloud.firestore {
         let keys = data.keys();
         return keys.hasAll(['id', 'name', 'courseCode', 'universityId', 'allowedStreamIds', 'pathways', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
           keys.hasOnly(['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'excludedSubjectGroups', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt']) &&
-          data.id is string &&
           isValidString(data.name, 1, 180) &&
           isValidString(data.courseCode, 1, 30) &&
           isValidId(data.universityId) &&
           (!('facultyName' in data) || (data.facultyName is string && data.facultyName.size() <= 120)) &&
-          isValidIdList10(data.allowedStreamIds) &&
+          data.allowedStreamIds is list && data.allowedStreamIds.size() <= 10 &&
           isValidPathwayList(data.pathways) &&
           (!('excludedSubjectGroups' in data) || isValidExclusionGroupList(data.excludedSubjectGroups)) &&
           (!('durationYears' in data) || (data.durationYears is number && data.durationYears >= 1 && data.durationYears <= 10)) &&

@@ -133,7 +133,7 @@ function buildValidatedExclusionGroups(
 }
 
 const STREAM_KEYS = ['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
-const SUBJECT_KEYS = ['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
+const SUBJECT_KEYS = ['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'cannotCombineWithIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
 const UNIVERSITY_KEYS = ['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
 const COURSE_KEYS = ['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'excludedSubjectGroups', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
 
@@ -317,10 +317,92 @@ export async function removeStream(id: string): Promise<void> {
   }
 }
 
+async function syncReciprocalSubjectConflict(
+  targetId: string,
+  sourceId: string,
+  shouldInclude: boolean,
+  uid?: string
+): Promise<void> {
+  if (!targetId || targetId === sourceId) return;
+  const targetRef = doc(db, 'subjects', targetId);
+  const path = `subjects/${targetId}`;
+  let targetSnap;
+  try {
+    targetSnap = await getDoc(targetRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+  if (!targetSnap.exists()) return;
+
+  const targetData = targetSnap.data() as Record<string, unknown>;
+  const existingConflicts = normalizeIdList(
+    Array.isArray(targetData.cannotCombineWithIds)
+      ? (targetData.cannotCombineWithIds as string[])
+      : undefined,
+    FIELD_LIMITS.subjectConflictsMax
+  ).filter((item) => item !== targetId);
+
+  const alreadyIncluded = existingConflicts.includes(sourceId);
+  if (shouldInclude && alreadyIncluded) return;
+  if (!shouldInclude && !alreadyIncluded) return;
+
+  const nextConflicts = shouldInclude
+    ? [...existingConflicts, sourceId].slice(0, FIELD_LIMITS.subjectConflictsMax)
+    : existingConflicts.filter((item) => item !== sourceId);
+
+  const hasValidId = targetData.id === targetId;
+  const hasValidCreatedBy =
+    typeof targetData.createdBy === 'string' &&
+    targetData.createdBy.length >= 1 &&
+    targetData.createdBy.length <= 128;
+  const hasValidCreatedAt = isTimestampLike(targetData.createdAt);
+  const hasOnlyAllowedKeys = Object.keys(targetData).every((k) => SUBJECT_KEYS.includes(k));
+  const hasNoNullValues = Object.values(targetData).every((v) => v !== null && v !== undefined);
+  const useUpdateDoc =
+    hasValidId &&
+    hasValidCreatedBy &&
+    hasValidCreatedAt &&
+    hasOnlyAllowedKeys &&
+    hasNoNullValues;
+
+  try {
+    if (useUpdateDoc) {
+      await updateDoc(targetRef, {
+        cannotCombineWithIds:
+          nextConflicts.length > 0 ? nextConflicts : deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const legacyPayload: Record<string, unknown> = {
+        id: targetId,
+        name: trimTo(String(targetData.name ?? targetId), FIELD_LIMITS.subjectNameMax),
+        code: trimTo(String(targetData.code ?? '00'), FIELD_LIMITS.subjectCodeMax),
+        baskets: normalizeSubjectBaskets(targetData),
+        streamIds: normalizeIdList(
+          Array.isArray(targetData.streamIds) ? (targetData.streamIds as string[]) : [],
+          FIELD_LIMITS.subjectStreamsMax
+        ),
+        isCommon: Boolean(targetData.isCommon),
+        isPublished: targetData.isPublished === undefined ? true : Boolean(targetData.isPublished),
+        createdBy: hasValidCreatedBy ? targetData.createdBy : uid ?? 'admin',
+        createdAt: hasValidCreatedAt ? targetData.createdAt : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (nextConflicts.length > 0) {
+        legacyPayload.cannotCombineWithIds = nextConflicts;
+      }
+      await setDoc(targetRef, legacyPayload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function saveSubject(
   input: Omit<ALSubject, 'createdAt' | 'updatedAt' | 'createdBy'>,
   uid: string,
-  isNew: boolean
+  isNew: boolean,
+  existingSubjects: ALSubject[] = []
 ): Promise<void> {
   const id = assertValidId(input.id, 'Subject');
   const name = trimTo(input.name, FIELD_LIMITS.subjectNameMax);
@@ -333,8 +415,36 @@ export async function saveSubject(
   }
 
   const streamIds = normalizeIdList(input.streamIds, FIELD_LIMITS.subjectStreamsMax);
+  const cannotCombineWithIds = normalizeIdList(
+    input.cannotCombineWithIds,
+    FIELD_LIMITS.subjectConflictsMax
+  ).filter((conflictId) => conflictId !== id);
 
-  const payload = {
+  const prevLinkedIds = new Set<string>();
+  for (const existingSub of existingSubjects) {
+    if (existingSub.id !== id && existingSub.cannotCombineWithIds?.includes(id)) {
+      prevLinkedIds.add(existingSub.id);
+    }
+  }
+  if (!isNew) {
+    try {
+      const prevSnap = await getDoc(doc(db, 'subjects', id));
+      if (prevSnap.exists()) {
+        const prevData = prevSnap.data() as Record<string, unknown>;
+        if (Array.isArray(prevData.cannotCombineWithIds)) {
+          for (const prevTarget of prevData.cannotCombineWithIds) {
+            if (typeof prevTarget === 'string' && prevTarget !== id) {
+              prevLinkedIds.add(prevTarget);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore pre-read error; writeCatalogDocument will perform authoritative read/error handling
+    }
+  }
+
+  const payload: Record<string, unknown> = {
     id,
     name,
     code,
@@ -343,16 +453,43 @@ export async function saveSubject(
     isCommon: Boolean(input.isCommon),
     isPublished: Boolean(input.isPublished),
   };
+  if (cannotCombineWithIds.length > 0) {
+    payload.cannotCombineWithIds = cannotCombineWithIds;
+  }
 
   await writeCatalogDocument('subjects', id, payload, SUBJECT_KEYS, uid, isNew);
+
+  const desiredSet = new Set(cannotCombineWithIds);
+  const targetsToSync = new Set<string>([...cannotCombineWithIds, ...prevLinkedIds]);
+  for (const targetId of targetsToSync) {
+    await syncReciprocalSubjectConflict(
+      targetId,
+      id,
+      desiredSet.has(targetId),
+      uid
+    );
+  }
 }
 
-export async function removeSubject(id: string): Promise<void> {
+export async function removeSubject(
+  id: string,
+  existingSubjects: ALSubject[] = [],
+  uid?: string
+): Promise<void> {
   const cleanId = assertValidId(id, 'Subject');
   try {
     await deleteDoc(doc(db, 'subjects', cleanId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `subjects/${cleanId}`);
+  }
+  const linkedTargets = new Set<string>();
+  for (const sub of existingSubjects) {
+    if (sub.id !== cleanId && sub.cannotCombineWithIds?.includes(cleanId)) {
+      linkedTargets.add(sub.id);
+    }
+  }
+  for (const targetId of linkedTargets) {
+    await syncReciprocalSubjectConflict(targetId, cleanId, false, uid);
   }
 }
 
@@ -487,22 +624,46 @@ export async function importCatalogBundle(
     });
   }
 
+  const importedSubjects: ALSubject[] = [];
   for (const sub of bundle.subjects ?? []) {
     const id = assertValidId(sub.id, 'Subject');
     const baskets = normalizeSubjectBaskets(sub);
+    const cannotCombineWithIds = normalizeIdList(
+      sub.cannotCombineWithIds,
+      FIELD_LIMITS.subjectConflictsMax
+    ).filter((otherId) => otherId !== id);
     const normalizedSub: ALSubject = {
       id,
       name: trimTo(sub.name, FIELD_LIMITS.subjectNameMax),
       code: trimTo(sub.code, FIELD_LIMITS.subjectCodeMax),
       baskets,
       streamIds: normalizeIdList(sub.streamIds, FIELD_LIMITS.subjectStreamsMax),
+      ...(cannotCombineWithIds.length > 0 ? { cannotCombineWithIds } : {}),
       isCommon: Boolean(sub.isCommon),
       isPublished: sub.isPublished ?? true,
     };
+    importedSubjects.push(normalizedSub);
     subjectMap.set(id, normalizedSub);
+  }
+
+  // Ensure symmetric cannotCombineWithIds across all imported subjects
+  const importedById = new Map(importedSubjects.map((s) => [s.id, s]));
+  for (const sub of importedSubjects) {
+    for (const targetId of sub.cannotCombineWithIds ?? []) {
+      const target = importedById.get(targetId);
+      if (target && target.id !== sub.id) {
+        const list = target.cannotCombineWithIds ?? [];
+        if (!list.includes(sub.id) && list.length < FIELD_LIMITS.subjectConflictsMax) {
+          target.cannotCombineWithIds = [...list, sub.id];
+        }
+      }
+    }
+  }
+
+  for (const normalizedSub of importedSubjects) {
     ops.push({
       col: 'subjects',
-      id,
+      id: normalizedSub.id,
       data: {
         ...normalizedSub,
         createdBy: uid,

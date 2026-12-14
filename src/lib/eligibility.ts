@@ -167,30 +167,99 @@ export function hydratePathwayToBaskets(
   };
 }
 
+export function buildSubjectConflictMap(
+  subjectsOrMap?: Map<string, ALSubject> | readonly ALSubject[]
+): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  if (!subjectsOrMap) return map;
+  const iterable =
+    subjectsOrMap instanceof Map ? subjectsOrMap.values() : subjectsOrMap;
+
+  const link = (a: string, b: string) => {
+    let set = map.get(a);
+    if (!set) {
+      set = new Set<string>();
+      map.set(a, set);
+    }
+    set.add(b);
+  };
+
+  for (const sub of iterable) {
+    for (const otherId of sub.cannotCombineWithIds ?? []) {
+      if (otherId && otherId !== sub.id) {
+        link(sub.id, otherId);
+        link(otherId, sub.id);
+      }
+    }
+  }
+  return map;
+}
+
+export function getSymmetricSubjectConflictIds(
+  subjectId: string,
+  conflictMap: Map<string, Set<string>>
+): string[] {
+  return Array.from(conflictMap.get(subjectId) ?? []);
+}
+
+function pairKey(a: string, b: string): string {
+  return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
 export function findExclusionConflicts(
   selectedSubjectIds: readonly string[],
-  excludedSubjectGroups?: readonly SubjectExclusionGroup[]
+  excludedSubjectGroups?: readonly SubjectExclusionGroup[],
+  subjectById?: Map<string, ALSubject>
 ): ExclusionConflict[] {
-  if (!excludedSubjectGroups || excludedSubjectGroups.length === 0) return [];
   const uniqueSelected = Array.from(new Set(selectedSubjectIds.filter(Boolean)));
   if (uniqueSelected.length < 2) return [];
   const selectedSet = new Set(uniqueSelected);
   const conflicts: ExclusionConflict[] = [];
+  const coveredPairs = new Set<string>();
 
-  for (const group of excludedSubjectGroups) {
-    const seen = new Set<string>();
-    const matched: string[] = [];
-    for (const id of group.subjectIds) {
-      if (selectedSet.has(id) && !seen.has(id)) {
-        seen.add(id);
-        matched.push(id);
+  if (excludedSubjectGroups && excludedSubjectGroups.length > 0) {
+    for (const group of excludedSubjectGroups) {
+      const seen = new Set<string>();
+      const matched: string[] = [];
+      for (const id of group.subjectIds) {
+        if (selectedSet.has(id) && !seen.has(id)) {
+          seen.add(id);
+          matched.push(id);
+        }
+      }
+      if (matched.length >= 2) {
+        conflicts.push({
+          groupLabel: group.label,
+          conflictingSubjectIds: matched,
+        });
+        for (let i = 0; i < matched.length; i++) {
+          for (let j = i + 1; j < matched.length; j++) {
+            coveredPairs.add(pairKey(matched[i], matched[j]));
+          }
+        }
       }
     }
-    if (matched.length >= 2) {
-      conflicts.push({
-        groupLabel: group.label,
-        conflictingSubjectIds: matched,
-      });
+  }
+
+  if (subjectById && subjectById.size > 0) {
+    for (let i = 0; i < uniqueSelected.length; i++) {
+      const idA = uniqueSelected[i];
+      const subA = subjectById.get(idA);
+      for (let j = i + 1; j < uniqueSelected.length; j++) {
+        const idB = uniqueSelected[j];
+        const subB = subjectById.get(idB);
+        const conflictsSymmetrically =
+          Boolean(subA?.cannotCombineWithIds?.includes(idB)) ||
+          Boolean(subB?.cannotCombineWithIds?.includes(idA));
+        if (!conflictsSymmetrically) continue;
+        const key = pairKey(idA, idB);
+        if (coveredPairs.has(key)) continue;
+        coveredPairs.add(key);
+        conflicts.push({
+          groupLabel: 'Subject Combination Rule',
+          conflictingSubjectIds: [idA, idB],
+        });
+      }
     }
   }
 
@@ -335,10 +404,17 @@ function countBaseBasketCombinations(
 export function countTotalBasketCombinations(
   pathway: EligibilityPathway,
   allSubjectIds?: string[],
-  excludedSubjectGroups?: readonly SubjectExclusionGroup[]
+  excludedSubjectGroups?: readonly SubjectExclusionGroup[],
+  subjectById?: Map<string, ALSubject>
 ): number {
   const totalAll = countBaseBasketCombinations(pathway, allSubjectIds);
-  if (totalAll === 0 || !excludedSubjectGroups || excludedSubjectGroups.length === 0) {
+  if (totalAll === 0) return 0;
+
+  const conflictMap = buildSubjectConflictMap(subjectById);
+  const hasGroupExclusions = Boolean(
+    excludedSubjectGroups && excludedSubjectGroups.length > 0
+  );
+  if (!hasGroupExclusions && conflictMap.size === 0) {
     return totalAll;
   }
 
@@ -388,26 +464,39 @@ export function countTotalBasketCombinations(
     return idx;
   };
 
-  for (const group of excludedSubjectGroups) {
+  const addForbiddenPair = (idA: string, idB: string) => {
+    const a = getConstrainedIndex(idA);
+    const b = getConstrainedIndex(idB);
+    if (a === b) return;
+    const u = a < b ? a : b;
+    const v = a < b ? b : a;
+    const key = `${u}:${v}`;
+    if (!pairSet.has(key)) {
+      pairSet.add(key);
+      pairList.push([u, v]);
+      forbiddenNeighbors[u].add(v);
+      forbiddenNeighbors[v].add(u);
+    }
+  };
+
+  for (const group of excludedSubjectGroups ?? []) {
     const activeIds = Array.from(
       new Set(group.subjectIds.filter((id) => (maskById.get(id) ?? 0) > 0))
     );
     if (activeIds.length < 2) continue;
 
-    const indices = activeIds.map(getConstrainedIndex);
-    for (let i = 0; i < indices.length; i++) {
-      for (let j = i + 1; j < indices.length; j++) {
-        const a = indices[i];
-        const b = indices[j];
-        const u = a < b ? a : b;
-        const v = a < b ? b : a;
-        const key = `${u}:${v}`;
-        if (!pairSet.has(key)) {
-          pairSet.add(key);
-          pairList.push([u, v]);
-          forbiddenNeighbors[u].add(v);
-          forbiddenNeighbors[v].add(u);
-        }
+    for (let i = 0; i < activeIds.length; i++) {
+      for (let j = i + 1; j < activeIds.length; j++) {
+        addForbiddenPair(activeIds[i], activeIds[j]);
+      }
+    }
+  }
+
+  for (const [idA, conflicts] of conflictMap.entries()) {
+    if ((maskById.get(idA) ?? 0) === 0) continue;
+    for (const idB of conflicts) {
+      if (idA < idB && (maskById.get(idB) ?? 0) > 0) {
+        addForbiddenPair(idA, idB);
       }
     }
   }
@@ -557,7 +646,8 @@ export function evaluatePathway(
   const selectedSubjectIds = extractSelectedSubjectIds(selection);
   const exclusionConflicts = findExclusionConflicts(
     selectedSubjectIds,
-    excludedSubjectGroups
+    excludedSubjectGroups,
+    subjectById
   );
 
   if (!streamAllowed) {
@@ -924,9 +1014,14 @@ export function generateValidCombinationsPreview(
   maxSamples = 8,
   excludedSubjectGroups?: readonly SubjectExclusionGroup[]
 ): string[] {
-  const hasExclusions = Boolean(excludedSubjectGroups && excludedSubjectGroups.length > 0);
+  const hasGroupExclusions = Boolean(excludedSubjectGroups && excludedSubjectGroups.length > 0);
+  const hasSubjectConflicts = Array.from(subjectById.values()).some(
+    (s) => (s.cannotCombineWithIds?.length ?? 0) > 0
+  );
+  const hasAnyConflicts = hasGroupExclusions || hasSubjectConflicts;
   const isExcludedTriple = (ids: string[]) =>
-    hasExclusions && findExclusionConflicts(ids, excludedSubjectGroups).length > 0;
+    hasAnyConflicts &&
+    findExclusionConflicts(ids, excludedSubjectGroups, subjectById).length > 0;
 
   if (hasBasketPools(pathway)) {
     const b1Raw = pathway.basket1SubjectIds ?? [];
@@ -960,7 +1055,7 @@ export function generateValidCombinationsPreview(
         }
       }
     }
-    if (results.length === 0 && hasWildcard && !hasExclusions) {
+    if (results.length === 0 && hasWildcard && !hasAnyConflicts) {
       const describePool = (raw: string[]) => {
         if (isAllSubjectsPool(raw)) return 'Any A/L Subject';
         return raw

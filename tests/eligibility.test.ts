@@ -2,11 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCourseCloneDraft,
+  buildSubjectConflictMap,
   countTotalBasketCombinations,
   evaluateCourseEligibility,
   evaluatePathway,
   findExclusionConflicts,
   generateValidCombinationsPreview,
+  getSymmetricSubjectConflictIds,
   groupSelectedByBasket,
   hydratePathwayToBaskets,
 } from '../src/lib/eligibility.ts';
@@ -871,4 +873,115 @@ describe('Degree-Level Mutually Exclusive Subject Groups', () => {
     ]);
   });
 });
+
+describe('Subject-Level Cannot Combine With (Bidirectional Exclusions)', () => {
+  const symmetricSubjects: ALSubject[] = [
+    ...subjects,
+    {
+      id: 'buddhism',
+      name: 'Buddhism',
+      code: '41',
+      baskets: ['basket-1', 'basket-2', 'basket-3'],
+      streamIds: ['arts'],
+      cannotCombineWithIds: ['buddhist-civilization'],
+      isCommon: false,
+      isPublished: true,
+    },
+    {
+      id: 'buddhist-civilization',
+      name: 'Buddhist Civilization',
+      code: '42',
+      baskets: ['basket-1', 'basket-2', 'basket-3'],
+      streamIds: ['arts'],
+      // Intentionally omitted on this side to verify symmetric map resolution
+      isCommon: false,
+      isPublished: true,
+    },
+    {
+      id: 'sinhala',
+      name: 'Sinhala',
+      code: '71',
+      baskets: ['basket-1', 'basket-2', 'basket-3'],
+      streamIds: ['arts'],
+      isCommon: false,
+      isPublished: true,
+    },
+  ];
+  const symMap = new Map(symmetricSubjects.map((s) => [s.id, s]));
+
+  const openArtsCourse: DegreeCourse = {
+    id: 'uoc-arts',
+    name: 'Bachelor of Arts',
+    courseCode: '019',
+    universityId: 'uoc',
+    allowedStreamIds: ['arts'],
+    pathways: [
+      {
+        label: 'Arts General',
+        streamIds: ['arts'],
+        basket1SubjectIds: ['economics', 'sinhala'],
+        basket2SubjectIds: ['buddhism', 'buddhist-civilization'],
+        basket3SubjectIds: ['buddhism', 'buddhist-civilization', 'sinhala'],
+      },
+    ],
+    isPublished: true,
+  };
+
+  it('resolves subject conflicts symmetrically even if only one subject stores cannotCombineWithIds', () => {
+    const conflictMap = buildSubjectConflictMap(symmetricSubjects);
+    assert.deepEqual(getSymmetricSubjectConflictIds('buddhism', conflictMap), [
+      'buddhist-civilization',
+    ]);
+    assert.deepEqual(
+      getSymmetricSubjectConflictIds('buddhist-civilization', conflictMap),
+      ['buddhism']
+    );
+    assert.deepEqual(getSymmetricSubjectConflictIds('sinhala', conflictMap), []);
+  });
+
+  it('blocks conflicting subject combinations in evaluation, counts, and previews alongside course exclusions without double-counting', () => {
+    const conflictRes = evaluateCourseEligibility(
+      openArtsCourse,
+      'arts',
+      {
+        'basket-1': 'economics',
+        'basket-2': 'buddhism',
+        'basket-3': 'buddhist-civilization',
+      },
+      symMap,
+      universityById,
+      streamById
+    );
+    assert.equal(conflictRes.status, 'near-match');
+    assert.equal(conflictRes.bestPathway?.exclusionConflicts?.length, 1);
+    assert.match(
+      conflictRes.bestPathway?.summaryText ?? '',
+      /Cannot combine Buddhism and Buddhist Civilization together/
+    );
+
+    // Deduplicates when both subject-level cannotCombineWithIds AND course-level excludedSubjectGroups cover the same pair
+    const duplicateGroups: SubjectExclusionGroup[] = [
+      { label: 'Buddhism / Buddhist Civilization', subjectIds: ['buddhism', 'buddhist-civilization'] },
+    ];
+    const dedupedConflicts = findExclusionConflicts(
+      ['economics', 'buddhism', 'buddhist-civilization'],
+      duplicateGroups,
+      symMap
+    );
+    assert.equal(dedupedConflicts.length, 1);
+
+    // Count matches brute force both with subject-level conflicts alone and combined with course exclusions
+    const pathway = openArtsCourse.pathways[0];
+    assert.equal(countTotalBasketCombinations(pathway, undefined, undefined, symMap), 2);
+    assert.equal(countTotalBasketCombinations(pathway, undefined, duplicateGroups, symMap), 2);
+
+    // Previews omit Buddhism + Buddhist Civilization
+    const previews = generateValidCombinationsPreview(pathway, symMap, 10);
+    assert.deepEqual(previews, [
+      'Economics + Buddhism + Sinhala',
+      'Economics + Buddhist Civilization + Sinhala',
+    ]);
+  });
+});
+
 

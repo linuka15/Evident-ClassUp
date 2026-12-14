@@ -25,9 +25,11 @@ import {
 } from '../lib/catalogService';
 import {
   buildCourseCloneDraft,
+  buildSubjectConflictMap,
   countTotalBasketCombinations,
   generateValidCombinationsPreview,
   getPathwayBasketPool,
+  getSymmetricSubjectConflictIds,
   hydratePathwayToBaskets,
   slugifyId,
 } from '../lib/eligibility';
@@ -92,6 +94,8 @@ export function CatalogStudio() {
   const [subjectCode, setSubjectCode] = useState('');
   const [subjectBaskets, setSubjectBaskets] = useState<SubjectBasketId[]>(['basket-1']);
   const [subjectStreamIds, setSubjectStreamIds] = useState<string[]>([]);
+  const [subjectConflictIds, setSubjectConflictIds] = useState<string[]>([]);
+  const [subjectConflictSearch, setSubjectConflictSearch] = useState('');
   const [subjectCommon, setSubjectCommon] = useState(false);
   const [subjectPublished, setSubjectPublished] = useState(true);
   const [adminSubjectSearch, setAdminSubjectSearch] = useState('');
@@ -156,6 +160,11 @@ export function CatalogStudio() {
     catalog.subjects.forEach((s) => map.set(s.id, s));
     return map;
   }, [catalog.subjects]);
+
+  const subjectConflictMap = useMemo(
+    () => buildSubjectConflictMap(catalog.subjects),
+    [catalog.subjects]
+  );
 
   const allCatalogSubjectIds = useMemo(
     () => catalog.subjects.map((s) => s.id),
@@ -387,6 +396,8 @@ export function CatalogStudio() {
     setSubjectCode('');
     setSubjectBaskets(['basket-1']);
     setSubjectStreamIds([]);
+    setSubjectConflictIds([]);
+    setSubjectConflictSearch('');
     setSubjectCommon(false);
     setSubjectPublished(true);
   };
@@ -402,6 +413,21 @@ export function CatalogStudio() {
     });
   };
 
+  const toggleSubjectConflict = (targetId: string) => {
+    if (!subjectConflictIds.includes(targetId) && subjectConflictIds.length >= FIELD_LIMITS.subjectConflictsMax) {
+      setNotice({
+        type: 'error',
+        text: `Maximum ${FIELD_LIMITS.subjectConflictsMax} conflicting subjects allowed per subject.`,
+      });
+      return;
+    }
+    setSubjectConflictIds((prev) =>
+      prev.includes(targetId)
+        ? prev.filter((id) => id !== targetId)
+        : [...prev, targetId]
+    );
+  };
+
   const handleSaveSubject = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -409,6 +435,7 @@ export function CatalogStudio() {
     try {
       const uid = requireAdmin();
       const id = editingSubjectId ?? (subjectIdInput.trim() || slugifyId(subjectName));
+      const cleanConflicts = subjectConflictIds.filter((cId) => cId !== id);
       await saveSubject(
         {
           id,
@@ -416,11 +443,13 @@ export function CatalogStudio() {
           code: subjectCode,
           baskets: subjectBaskets,
           streamIds: subjectStreamIds,
+          ...(cleanConflicts.length > 0 ? { cannotCombineWithIds: cleanConflicts } : {}),
           isCommon: subjectCommon,
           isPublished: subjectPublished,
         },
         uid,
-        !editingSubjectId
+        !editingSubjectId,
+        catalog.subjects
       );
       await refreshCatalog();
       showSuccess(editingSubjectId ? 'Subject updated.' : 'Subject added to catalog.');
@@ -439,6 +468,10 @@ export function CatalogStudio() {
     setSubjectCode(sub.code);
     setSubjectBaskets(sub.baskets);
     setSubjectStreamIds(sub.streamIds);
+    setSubjectConflictIds(
+      getSymmetricSubjectConflictIds(sub.id, subjectConflictMap).filter((cId) => cId !== sub.id)
+    );
+    setSubjectConflictSearch('');
     setSubjectCommon(sub.isCommon);
     setSubjectPublished(sub.isPublished);
   };
@@ -447,8 +480,8 @@ export function CatalogStudio() {
     setNotice(null);
     setBusy(true);
     try {
-      requireAdmin();
-      await removeSubject(sub.id);
+      const uid = requireAdmin();
+      await removeSubject(sub.id, catalog.subjects, uid);
       await refreshCatalog();
       if (editingSubjectId === sub.id) resetSubjectForm();
       showSuccess(`Removed subject "${sub.name}".`);
@@ -916,15 +949,19 @@ export function CatalogStudio() {
         sortOrder,
         isPublished,
       })),
-      subjects: catalog.subjects.map(({ id, name, code, baskets, streamIds, isCommon, isPublished }) => ({
-        id,
-        name,
-        code,
-        baskets,
-        streamIds,
-        isCommon,
-        isPublished,
-      })),
+      subjects: catalog.subjects.map(({ id, name, code, baskets, streamIds, isCommon, isPublished }) => {
+        const symmetricConflicts = getSymmetricSubjectConflictIds(id, subjectConflictMap);
+        return {
+          id,
+          name,
+          code,
+          baskets,
+          streamIds,
+          ...(symmetricConflicts.length > 0 ? { cannotCombineWithIds: symmetricConflicts } : {}),
+          isCommon,
+          isPublished,
+        };
+      }),
       universities: catalog.universities.map(
         ({ id, name, shortCode, city, province, type, faculties, website, notes, isPublished }) => ({
           id,
@@ -1474,6 +1511,91 @@ export function CatalogStudio() {
               )}
             </div>
 
+            {/* Cannot Combine With (Subject-Level Mutual Exclusions) */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-[#57534E]">
+                  Cannot combine with (Optional)
+                </label>
+                <span className="font-mono-tabular text-[11px] text-[#57534E]">
+                  {subjectConflictIds.length}/{FIELD_LIMITS.subjectConflictsMax} selected
+                </span>
+              </div>
+              <p className="text-[11px] text-[#78716C] mb-2">
+                Select subjects that cannot be taken together with this subject across baskets (e.g. Buddhism ↔ Buddhist Civilization). Syncs automatically on both subjects.
+              </p>
+
+              {subjectConflictIds.length > 0 && (
+                <p className="text-[11px] text-[#57534E] mb-2">
+                  Conflicts with:{' '}
+                  <span className="font-medium text-[#1C1917]">
+                    {subjectConflictIds
+                      .map((cId) => subjectById.get(cId)?.name ?? cId)
+                      .join(' · ')}
+                  </span>
+                </p>
+              )}
+
+              {catalog.subjects.filter((s) => s.id !== editingSubjectId).length === 0 ? (
+                <p className="text-xs text-[#57534E]">
+                  Add more subjects first to link conflicting pairs.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={subjectConflictSearch}
+                      onChange={(e) => setSubjectConflictSearch(e.target.value)}
+                      placeholder="Filter subjects to mark as conflicting…"
+                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                    />
+                    {subjectConflictSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSubjectConflictSearch('')}
+                        aria-label="Clear conflicting subject filter"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg p-2.5">
+                    {catalog.subjects
+                      .filter((s) => {
+                        if (s.id === editingSubjectId) return false;
+                        const term = subjectConflictSearch.trim().toLowerCase();
+                        if (!term) return true;
+                        return (
+                          s.name.toLowerCase().includes(term) ||
+                          s.code.toLowerCase().includes(term) ||
+                          subjectConflictIds.includes(s.id)
+                        );
+                      })
+                      .map((otherSub) => {
+                        const checked = subjectConflictIds.includes(otherSub.id);
+                        return (
+                          <button
+                            key={otherSub.id}
+                            type="button"
+                            onClick={() => toggleSubjectConflict(otherSub.id)}
+                            className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                : 'bg-white text-[#1C1917] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                            }`}
+                          >
+                            {otherSub.name}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2 pt-1">
               <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
                 <input
@@ -1606,32 +1728,45 @@ export function CatalogStudio() {
                   No A/L subjects match this filter.
                 </p>
               ) : (
-                filteredAdminSubjects.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="px-6 py-3.5 flex items-center justify-between gap-4"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                        <span className="font-mono-tabular font-medium text-[#1C1917]">
-                          {sub.code}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#1E3A8A]">
-                          {formatSubjectBaskets(sub.baskets)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono-tabular">{sub.id}</span>
-                        {sub.isCommon && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>Common</span>
-                          </>
+                filteredAdminSubjects.map((sub) => {
+                  const symmetricConflictIds = getSymmetricSubjectConflictIds(
+                    sub.id,
+                    subjectConflictMap
+                  );
+                  return (
+                    <div
+                      key={sub.id}
+                      className="px-6 py-3.5 flex items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                          <span className="font-mono-tabular font-medium text-[#1C1917]">
+                            {sub.code}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-[#1E3A8A]">
+                            {formatSubjectBaskets(sub.baskets)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono-tabular">{sub.id}</span>
+                          {sub.isCommon && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Common</span>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-sm font-medium text-[#1C1917]">{sub.name}</p>
+                        {symmetricConflictIds.length > 0 && (
+                          <p className="text-xs text-[#B45309] mt-0.5">
+                            Cannot combine with:{' '}
+                            {symmetricConflictIds
+                              .map((cId) => subjectById.get(cId)?.name ?? cId)
+                              .join(' · ')}
+                          </p>
                         )}
                       </div>
-                      <p className="text-sm font-medium text-[#1C1917]">{sub.name}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => editSubject(sub)}
@@ -1650,7 +1785,8 @@ export function CatalogStudio() {
                       </button>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -2151,7 +2287,8 @@ export function CatalogStudio() {
                 const totalCombos = countTotalBasketCombinations(
                   pathway,
                   allCatalogSubjectIds,
-                  courseExclusionGroups
+                  courseExclusionGroups,
+                  subjectById
                 );
                 const subFilter = pathwaySubjectSearch.trim().toLowerCase();
 

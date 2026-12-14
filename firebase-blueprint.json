@@ -81,6 +81,10 @@
           "type": "array",
           "description": "Stream IDs to which this subject belongs (max 10)."
         },
+        "cannotCombineWithIds": {
+          "type": "array",
+          "description": "Optional subject IDs that cannot be combined with this subject across baskets (max 20)."
+        },
         "isCommon": {
           "type": "boolean"
         },

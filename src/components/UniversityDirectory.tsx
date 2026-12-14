@@ -439,7 +439,8 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                                 const combos = generateValidCombinationsPreview(
                                   p,
                                   subjectById,
-                                  4
+                                  4,
+                                  course.excludedSubjectGroups
                                 );
                                 return (
                                   <div key={idx} className="text-[#57534E]">

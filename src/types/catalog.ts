@@ -133,6 +133,7 @@ export const FIELD_LIMITS = {
   subjectNameMax: 100,
   subjectCodeMax: 20,
   subjectStreamsMax: 10,
+  subjectConflictsMax: 20,
   universityNameMax: 160,
   universityCodeMax: 20,
   universityCityMax: 80,
@@ -190,6 +191,7 @@ export interface ALSubject {
   baskets: SubjectBasketId[];
   basket?: SubjectBasketId;
   streamIds: string[];
+  cannotCombineWithIds?: string[];
   isCommon: boolean;
   isPublished: boolean;
   createdBy?: string;

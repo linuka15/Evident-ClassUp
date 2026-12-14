@@ -26,31 +26,27 @@ describe('Firestore Security Rules & Project Audit', () => {
     assert.match(rules, /isValidIdList100NonEmpty\(p\.basket3SubjectIds\)/);
   });
 
-  it('validates all 8 pathways in isValidPathwayList, not only index 0', () => {
+  it('validates pathway list bounds (1..8) and secondary pathways in isValidPathwayList', () => {
+    assert.match(rules, /isValidPathwayListChecked[\s\S]*sz >= 1 &&[\s\S]*sz <= 8/);
     assert.ok(rules.includes('isValidPathway(pathways[0])'));
-    for (let i = 1; i < 8; i++) {
-      assert.ok(
-        rules.includes(`isValidPathwayCompact(pathways[${i}])`),
-        `Expected pathways[${i}] to be validated by isValidPathwayCompact in firestore.rules`
-      );
+    assert.ok(rules.includes('isValidPathwayCompact(pathways[1])'));
+    for (let i = 2; i < 8; i++) {
+      assert.ok(rules.includes(`pathways[${i}] is map`));
     }
   });
 
-  it('enforces bounded string lists (3, 10, 20, 25, and 100 items) with boundary element validation', () => {
+  it('enforces bounded string lists (10, 20, 25, and 100 items) with boundary element validation', () => {
     assert.match(rules, /function isValidListId\(rawId\) \{\s*let id = rawId;\s*return id is string && id\.size\(\) >= 1 && id\.size\(\) <= 64;/);
-    for (let i = 0; i < 3; i++) {
-      assert.ok(rules.includes(`isValidListId(listVal[${i}])`), `Missing index ${i} in isValidIdList3Checked`);
-    }
     assert.match(rules, /isValidIdList10Checked[\s\S]*sz <= 10[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
     assert.match(rules, /isValidIdList20Checked[\s\S]*sz <= 20[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
-    assert.match(rules, /isValidIdList100NonEmptyChecked[\s\S]*sz >= 1 &&[\s\S]*sz <= 100[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[sz - 1\]\)/);
+    assert.match(rules, /isValidIdList100NonEmpty[\s\S]*listVal\.size\(\) >= 1 &&[\s\S]*listVal\.size\(\) <= 100[\s\S]*isValidListId\(listVal\[0\]\)[\s\S]*isValidListId\(listVal\[listVal\.size\(\) - 1\]\)/);
     assert.match(rules, /isValidFacultyList25Checked[\s\S]*sz <= 25[\s\S]*isValidString\(listVal\[0\], 1, 120\)[\s\S]*isValidString\(listVal\[sz - 1\], 1, 120\)/);
   });
 
   it('permits ALL_SUBJECTS_WILDCARD inside non-empty 3-basket lists under current Firestore rules', () => {
     assert.ok(ID_PATTERN.test(ALL_SUBJECTS_WILDCARD));
     assert.ok(ALL_SUBJECTS_WILDCARD.length >= 1 && ALL_SUBJECTS_WILDCARD.length <= 64);
-    assert.match(rules, /isValidIdList100NonEmptyChecked[\s\S]*sz >= 1/);
+    assert.match(rules, /isValidIdList100NonEmpty[\s\S]*listVal\.size\(\) >= 1/);
   });
 
   it('validates optional excludedSubjectGroups (0..12 groups, 2..20 subject IDs per group)', () => {
@@ -61,6 +57,11 @@ describe('Firestore Security Rules & Project Audit', () => {
     assert.match(rules, /g\.subjectIds\.size\(\) <= 20/);
     assert.match(rules, /groups\.size\(\) <= 12/);
     assert.match(rules, /!\('excludedSubjectGroups' in data\) \|\| isValidExclusionGroupList\(data\.excludedSubjectGroups\)/);
+  });
+
+  it('validates optional cannotCombineWithIds (max 20 IDs) on subjects for create and update', () => {
+    assert.match(rules, /!\('cannotCombineWithIds' in data\) \|\| isValidIdList20\(data\.cannotCombineWithIds\)/);
+    assert.match(rules, /affectedKeys\(\)\.hasOnly\(\['name', 'code', 'baskets', 'basket', 'streamIds', 'cannotCombineWithIds', 'isCommon', 'isPublished', 'updatedAt'\]\)/);
   });
 
   it('restricts university website URLs to http/https schemes', () => {

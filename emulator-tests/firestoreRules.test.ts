@@ -237,10 +237,25 @@ describe('Firestore Emulator Security Rules Tests', () => {
         code: '02',
         baskets: ['basket-2', 'basket-3'],
         streamIds: ['physical-science', 'biological-science'],
+        cannotCombineWithIds: ['engineering-technology'],
         isCommon: false,
         isPublished: true,
         createdBy: ADMIN_UID,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    await assertSucceeds(
+      updateDoc(doc(adminDb, 'subjects', 'physics'), {
+        cannotCombineWithIds: ['engineering-technology', 'science-for-technology'],
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    await assertFails(
+      updateDoc(doc(adminDb, 'subjects', 'physics'), {
+        cannotCombineWithIds: Array.from({ length: 21 }, (_, idx) => `conflict-${idx}`),
         updatedAt: serverTimestamp(),
       })
     );
