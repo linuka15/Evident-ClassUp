@@ -352,7 +352,7 @@ export function CatalogStudio() {
         uid,
         !editingStreamId
       );
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       showSuccess(editingStreamId ? 'Stream updated.' : 'Stream added to catalog.');
       resetStreamForm();
     } catch (err) {
@@ -378,7 +378,7 @@ export function CatalogStudio() {
     try {
       requireAdmin();
       await removeStream(stream.id);
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       if (editingStreamId === stream.id) resetStreamForm();
       showSuccess(`Removed stream "${stream.name}".`);
     } catch (err) {
@@ -451,7 +451,7 @@ export function CatalogStudio() {
         !editingSubjectId,
         catalog.subjects
       );
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       showSuccess(editingSubjectId ? 'Subject updated.' : 'Subject added to catalog.');
       resetSubjectForm();
     } catch (err) {
@@ -482,7 +482,7 @@ export function CatalogStudio() {
     try {
       const uid = requireAdmin();
       await removeSubject(sub.id, catalog.subjects, uid);
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       if (editingSubjectId === sub.id) resetSubjectForm();
       showSuccess(`Removed subject "${sub.name}".`);
     } catch (err) {
@@ -534,7 +534,7 @@ export function CatalogStudio() {
         uid,
         !editingUniId
       );
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       showSuccess(editingUniId ? 'University updated.' : 'University added to catalog.');
       resetUniForm();
     } catch (err) {
@@ -564,7 +564,7 @@ export function CatalogStudio() {
     try {
       requireAdmin();
       await removeUniversity(uni.id);
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       if (editingUniId === uni.id) resetUniForm();
       showSuccess(`Removed university "${uni.name}".`);
     } catch (err) {
@@ -863,7 +863,7 @@ export function CatalogStudio() {
       };
 
       await saveCourse(courseToSave, uid, !editingCourseId);
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       if (!editingCourseId && keepCourseDraftAfterSave) {
         const savedUni = universityById.get(targetUniId);
         applyCourseCloneDraft(courseToSave, [...catalog.courses, courseToSave]);
@@ -928,7 +928,7 @@ export function CatalogStudio() {
     try {
       requireAdmin();
       await removeCourse(course.id);
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       if (editingCourseId === course.id) resetCourseForm();
       showSuccess(`Removed course "${course.name}".`);
     } catch (err) {
@@ -1060,7 +1060,7 @@ export function CatalogStudio() {
         throw new Error(parsedJsonPreview?.error || 'Provide valid JSON before importing.');
       }
       const res = await importCatalogBundle(parsedJsonPreview.data, uid, catalog.subjects);
-      await refreshCatalog();
+      await refreshCatalog({ broadcast: true });
       showSuccess(
         `Imported ${res.streams} streams, ${res.subjects} subjects, ${res.universities} universities, and ${res.courses} courses.`
       );

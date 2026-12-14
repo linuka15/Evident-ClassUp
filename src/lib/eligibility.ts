@@ -202,6 +202,61 @@ export function getSymmetricSubjectConflictIds(
   return Array.from(conflictMap.get(subjectId) ?? []);
 }
 
+export function resolveCandidateTargetBasket(
+  subject: ALSubject,
+  selectedByBasket: Record<SubjectBasketId, string | null>,
+  activeBasketTab: SubjectBasketId | 'all'
+): SubjectBasketId {
+  const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
+    (bId) => selectedByBasket[bId] === subject.id
+  );
+  if (activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)) {
+    return activeBasketTab;
+  }
+  return (
+    currentBasketForSubject ??
+    subject.baskets.find((bId) => !selectedByBasket[bId]) ??
+    subject.baskets[0] ??
+    'basket-1'
+  );
+}
+
+export function getCandidateSelectionConflicts(
+  subject: ALSubject,
+  selectedByBasket: Record<SubjectBasketId, string | null>,
+  activeBasketTab: SubjectBasketId | 'all',
+  subjectConflictMap: Map<string, Set<string>>,
+  subjectById: Map<string, ALSubject>
+): ALSubject[] {
+  const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
+    (bId) => selectedByBasket[bId] === subject.id
+  );
+  if (currentBasketForSubject) {
+    return [];
+  }
+
+  const conflictIds = subjectConflictMap.get(subject.id);
+  if (!conflictIds || conflictIds.size === 0) return [];
+
+  let slotToSkip: SubjectBasketId | null = null;
+  if (activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)) {
+    slotToSkip = activeBasketTab;
+  } else {
+    slotToSkip = subject.baskets.find((bId) => !selectedByBasket[bId]) ?? null;
+  }
+
+  const conflicts: ALSubject[] = [];
+  for (const bId of SUBJECT_BASKET_IDS) {
+    if (slotToSkip && bId === slotToSkip) continue;
+    const otherId = selectedByBasket[bId];
+    if (otherId && conflictIds.has(otherId)) {
+      const otherSub = subjectById.get(otherId);
+      if (otherSub) conflicts.push(otherSub);
+    }
+  }
+  return conflicts;
+}
+
 function pairKey(a: string, b: string): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
 }

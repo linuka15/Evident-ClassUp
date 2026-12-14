@@ -8,9 +8,11 @@ import {
   evaluatePathway,
   findExclusionConflicts,
   generateValidCombinationsPreview,
+  getCandidateSelectionConflicts,
   getSymmetricSubjectConflictIds,
   groupSelectedByBasket,
   hydratePathwayToBaskets,
+  resolveCandidateTargetBasket,
 } from '../src/lib/eligibility.ts';
 import {
   ALL_SUBJECTS_WILDCARD,
@@ -982,6 +984,63 @@ describe('Subject-Level Cannot Combine With (Bidirectional Exclusions)', () => {
       'Economics + Buddhist Civilization + Sinhala',
     ]);
   });
+
+  it('disables conflicting candidates across other baskets and in All/Search mode even when all 3 slots are filled', () => {
+    const conflictMap = buildSubjectConflictMap(symmetricSubjects);
+    const buddhism = symMap.get('buddhism')!;
+    const buddhistCiv = symMap.get('buddhist-civilization')!;
+
+    // Scenario 1: Buddhism selected in Basket 1, browsing Basket 2 or Basket 3 -> Buddhist Civilization disabled
+    const selB1 = { 'basket-1': 'buddhism', 'basket-2': null, 'basket-3': null };
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selB1, 'basket-2', conflictMap, symMap).map((s) => s.id),
+      ['buddhism']
+    );
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selB1, 'basket-3', conflictMap, symMap).map((s) => s.id),
+      ['buddhism']
+    );
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selB1, 'all', conflictMap, symMap).map((s) => s.id),
+      ['buddhism']
+    );
+
+    // Scenario 2: Buddhism selected in Basket 2, browsing Basket 1 or Basket 3 -> Buddhist Civilization disabled
+    const selB2 = { 'basket-1': null, 'basket-2': 'buddhism', 'basket-3': null };
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selB2, 'basket-1', conflictMap, symMap).map((s) => s.id),
+      ['buddhism']
+    );
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selB2, 'basket-3', conflictMap, symMap).map((s) => s.id),
+      ['buddhism']
+    );
+
+    // Scenario 3: All 3 baskets filled (Buddhism in Basket 1), viewing All tab -> Buddhist Civilization still reports conflict
+    const selAllFull = { 'basket-1': 'buddhism', 'basket-2': 'sinhala', 'basket-3': 'economics' };
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selAllFull, 'all', conflictMap, symMap).map((s) => s.id),
+      ['buddhism']
+    );
+
+    // Scenario 4: Targeting the exact basket currently holding Buddhism allows direct replacement in that single slot
+    assert.equal(resolveCandidateTargetBasket(buddhistCiv, selB1, 'basket-1'), 'basket-1');
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhistCiv, selB1, 'basket-1', conflictMap, symMap),
+      []
+    );
+
+    // Scenario 5: Already-selected subject itself is never flagged as self-conflicting
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhism, selB1, 'basket-1', conflictMap, symMap),
+      []
+    );
+    assert.deepEqual(
+      getCandidateSelectionConflicts(buddhism, selB1, 'all', conflictMap, symMap),
+      []
+    );
+  });
 });
+
 
 

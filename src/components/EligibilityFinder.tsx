@@ -16,8 +16,10 @@ import {
   evaluateCourseEligibility,
   evaluatePathway,
   generateValidCombinationsPreview,
+  getCandidateSelectionConflicts,
   getPathwayBasketPool,
   hasBasketPools,
+  resolveCandidateTargetBasket,
 } from '../lib/eligibility';
 import {
   ALSubject,
@@ -150,35 +152,14 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     });
   }, [catalog.subjects, activeBasketTab, selectedStreamId, showAllStreamSubjects, subjectSearch]);
 
-  const resolveTargetBasket = (subject: ALSubject): SubjectBasketId => {
-    const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
-      (bId) => selectedByBasket[bId] === subject.id
+  const getConflictsForCandidate = (subject: ALSubject): ALSubject[] =>
+    getCandidateSelectionConflicts(
+      subject,
+      selectedByBasket,
+      activeBasketTab,
+      subjectConflictMap,
+      subjectById
     );
-    return activeBasketTab !== 'all' && subject.baskets.includes(activeBasketTab)
-      ? activeBasketTab
-      : currentBasketForSubject ??
-        subject.baskets.find((bId) => !selectedByBasket[bId]) ??
-        subject.baskets[0] ??
-        'basket-1';
-  };
-
-  const getConflictsForCandidate = (
-    subject: ALSubject,
-    targetBasket: SubjectBasketId
-  ): ALSubject[] => {
-    const conflictIds = subjectConflictMap.get(subject.id);
-    if (!conflictIds || conflictIds.size === 0) return [];
-    const conflicts: ALSubject[] = [];
-    for (const bId of SUBJECT_BASKET_IDS) {
-      if (bId === targetBasket) continue;
-      const otherId = selectedByBasket[bId];
-      if (otherId && conflictIds.has(otherId)) {
-        const otherSub = subjectById.get(otherId);
-        if (otherSub) conflicts.push(otherSub);
-      }
-    }
-    return conflicts;
-  };
 
   const selectSubjectInBasket = (subject: ALSubject, fromSuggestion = false) => {
     setMandatoryWarning(false);
@@ -186,7 +167,11 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
       (bId) => selectedByBasket[bId] === subject.id
     );
 
-    const targetBasket = resolveTargetBasket(subject);
+    const targetBasket = resolveCandidateTargetBasket(
+      subject,
+      selectedByBasket,
+      activeBasketTab
+    );
 
     // Prevent picking the same multi-basket subject into a second basket
     if (currentBasketForSubject && currentBasketForSubject !== targetBasket) {
@@ -194,7 +179,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     }
 
     const alreadyInTarget = currentBasketForSubject === targetBasket;
-    if (!alreadyInTarget && getConflictsForCandidate(subject, targetBasket).length > 0) {
+    if (!alreadyInTarget && getConflictsForCandidate(subject).length > 0) {
       return;
     }
     if (alreadyInTarget && fromSuggestion) {
@@ -613,9 +598,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       e.preventDefault();
                       const firstSelectable = subjectSuggestions.find((s) => {
                         if (selectedBasketOfSubject.has(s.id)) return false;
-                        return (
-                          getConflictsForCandidate(s, resolveTargetBasket(s)).length === 0
-                        );
+                        return getConflictsForCandidate(s).length === 0;
                       });
                       if (firstSelectable) {
                         selectSubjectInBasket(firstSelectable, true);
@@ -656,9 +639,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       subjectSuggestions.map((sub) => {
                         const chosenBasket = selectedBasketOfSubject.get(sub.id);
                         const isChosen = Boolean(chosenBasket);
-                        const conflicts = isChosen
-                          ? []
-                          : getConflictsForCandidate(sub, resolveTargetBasket(sub));
+                        const conflicts = isChosen ? [] : getConflictsForCandidate(sub);
                         const hasConflict = conflicts.length > 0;
                         const isDisabled = isChosen || hasConflict;
                         return (
@@ -777,14 +758,10 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       Boolean(chosenBasket) &&
                       activeBasketTab !== 'all' &&
                       chosenBasket !== activeBasketTab;
-                    const targetBasket =
-                      activeBasketTab !== 'all'
-                        ? activeBasketTab
-                        : resolveTargetBasket(subject);
                     const conflicts =
                       isSelectedHere || isLockedElsewhere
                         ? []
-                        : getConflictsForCandidate(subject, targetBasket);
+                        : getConflictsForCandidate(subject);
                     const hasConflict = conflicts.length > 0;
                     const isDisabled = isLockedElsewhere || hasConflict;
 
