@@ -1,14 +1,23 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCourseCloneDraft,
   countTotalBasketCombinations,
   evaluateCourseEligibility,
   evaluatePathway,
+  findExclusionConflicts,
   generateValidCombinationsPreview,
   groupSelectedByBasket,
   hydratePathwayToBaskets,
 } from '../src/lib/eligibility.ts';
-import { ALL_SUBJECTS_WILDCARD, type ALSubject, type DegreeCourse, type EligibilityPathway, type University } from '../src/types/catalog.ts';
+import {
+  ALL_SUBJECTS_WILDCARD,
+  type ALSubject,
+  type DegreeCourse,
+  type EligibilityPathway,
+  type SubjectExclusionGroup,
+  type University,
+} from '../src/types/catalog.ts';
 
 const subjects: ALSubject[] = [
   // Basket 1
@@ -506,6 +515,360 @@ describe('All-Subjects (Existing & Future) Basket Wildcard Support', () => {
       'physics'
     );
   });
+
+  it('accurately and instantaneously counts 100-subject baskets and matches brute-force counts on overlapping pools', () => {
+    const bruteForceCount = (b1: string[], b2: string[], b3: string[]) => {
+      const seen = new Set<string>();
+      for (const a of b1) {
+        for (const b of b2) {
+          if (b === a) continue;
+          for (const c of b3) {
+            if (c === a || c === b) continue;
+            seen.add([a, b, c].sort().join('|'));
+          }
+        }
+      }
+      return seen.size;
+    };
+
+    const overlappingCases: [string[], string[], string[]][] = [
+      [['s1', 's2', 's3'], ['s2', 's3', 's4'], ['s3', 's4', 's5']],
+      [['s1', 's2', 's3', 's4'], ['s1', 's2', 's3', 's4'], ['s1', 's2', 's3', 's4']],
+      [['s1', 's2'], ['s2', 's3', 's4', 's5'], ['s1', 's4', 's6']],
+    ];
+    for (const [b1, b2, b3] of overlappingCases) {
+      assert.equal(
+        countTotalBasketCombinations({
+          label: 'Overlap',
+          streamIds: [],
+          basket1SubjectIds: b1,
+          basket2SubjectIds: b2,
+          basket3SubjectIds: b3,
+        }),
+        bruteForceCount(b1, b2, b3)
+      );
+    }
+
+    // 100 disjoint subjects in each of 3 baskets -> 100 * 100 * 100 = 1,000,000 combinations
+    const b1Large = Array.from({ length: 100 }, (_, i) => `b1-sub-${i}`);
+    const b2Large = Array.from({ length: 100 }, (_, i) => `b2-sub-${i}`);
+    const b3Large = Array.from({ length: 100 }, (_, i) => `b3-sub-${i}`);
+    assert.equal(
+      countTotalBasketCombinations({
+        label: 'Large 100-per-basket',
+        streamIds: [],
+        basket1SubjectIds: b1Large,
+        basket2SubjectIds: b2Large,
+        basket3SubjectIds: b3Large,
+      }),
+      1_000_000
+    );
+
+    // 100 subjects shared across all 3 baskets -> C(100, 3) = 161,700 combinations
+    assert.equal(
+      countTotalBasketCombinations({
+        label: 'Shared 100-per-basket',
+        streamIds: [],
+        basket1SubjectIds: b1Large,
+        basket2SubjectIds: b1Large,
+        basket3SubjectIds: b1Large,
+      }),
+      161_700
+    );
+  });
+
+  it('clones a degree course draft cleanly with fresh arrays, blank course code, and next unused university', () => {
+    const sourceCourse: DegreeCourse = {
+      id: 'uoc-llb',
+      name: 'Bachelor of Laws',
+      courseCode: '031C',
+      universityId: 'uoc',
+      facultyName: 'Faculty of Law',
+      allowedStreamIds: ['arts', 'commerce'],
+      pathways: [
+        {
+          label: 'Pathway A',
+          streamIds: ['arts'],
+          basket1SubjectIds: ['accounting', 'biology'],
+          basket2SubjectIds: ['physics'],
+          basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+        },
+      ],
+      durationYears: 4,
+      medium: 'English',
+      overview: 'LL.B. Honours program',
+      isPublished: true,
+    };
+
+    const draft = buildCourseCloneDraft(
+      sourceCourse,
+      universities,
+      [sourceCourse],
+      subjectById
+    );
+
+    assert.equal(draft.name, 'Bachelor of Laws');
+    assert.equal(draft.courseCode, '');
+    assert.equal(draft.universityId, 'uom'); // advances to the university that does not yet have Bachelor of Laws
+    assert.equal(draft.facultyName, 'Faculty of Law');
+    assert.equal(draft.durationYears, '4');
+    assert.equal(draft.medium, 'English');
+    assert.equal(draft.overview, 'LL.B. Honours program');
+    assert.equal(draft.isPublished, true);
+    assert.deepEqual(draft.allowedStreamIds, ['arts', 'commerce']);
+    assert.deepEqual(draft.pathways, sourceCourse.pathways);
+
+    // Mutating the cloned draft must not mutate the source course
+    draft.allowedStreamIds.push('physical-science');
+    draft.pathways[0].basket1SubjectIds.push('ict');
+    assert.deepEqual(sourceCourse.allowedStreamIds, ['arts', 'commerce']);
+    assert.deepEqual(sourceCourse.pathways[0].basket1SubjectIds, ['accounting', 'biology']);
+  });
 });
 
+describe('Degree-Level Mutually Exclusive Subject Groups', () => {
+  const lawSubjects: ALSubject[] = [
+    ...subjects,
+    { id: 'buddhism', name: 'Buddhism', code: '41', baskets: ['basket-2', 'basket-3'], streamIds: ['arts'], isCommon: false, isPublished: true },
+    { id: 'buddhist-civilization', name: 'Buddhist Civilization', code: '42', baskets: ['basket-2', 'basket-3'], streamIds: ['arts'], isCommon: false, isPublished: true },
+    { id: 'christianity', name: 'Christianity', code: '43', baskets: ['basket-2', 'basket-3'], streamIds: ['arts'], isCommon: false, isPublished: true },
+    { id: 'christian-civilization', name: 'Christian Civilization', code: '44', baskets: ['basket-2', 'basket-3'], streamIds: ['arts'], isCommon: false, isPublished: true },
+    { id: 'sinhala', name: 'Sinhala', code: '71', baskets: ['basket-2', 'basket-3'], streamIds: ['arts'], isCommon: false, isPublished: true },
+    { id: 'mathematics', name: 'Mathematics', code: '10', baskets: ['basket-1', 'basket-2'], streamIds: ['arts', 'physical-science'], isCommon: false, isPublished: true },
+  ];
+  const lawSubjectMap = new Map(lawSubjects.map((s) => [s.id, s]));
+
+  const llbCourse: DegreeCourse = {
+    id: 'uoc-llb-honours',
+    name: 'Bachelor of Laws',
+    courseCode: '031C',
+    universityId: 'uoc',
+    allowedStreamIds: ['arts', 'commerce', 'physical-science'],
+    pathways: [
+      {
+        label: 'Rule (b): 1 or 2 List (a) + Remaining from List (b)',
+        streamIds: ['arts', 'commerce', 'physical-science'],
+        basket1SubjectIds: ['accounting', 'economics', 'combined-mathematics', 'mathematics'],
+        basket2SubjectIds: ['buddhism', 'buddhist-civilization', 'christianity', 'christian-civilization', 'sinhala', 'economics', 'mathematics'],
+        basket3SubjectIds: ['buddhism', 'buddhist-civilization', 'christianity', 'christian-civilization', 'sinhala'],
+      },
+    ],
+    excludedSubjectGroups: [
+      { label: 'Buddhism / Buddhist Civilization', subjectIds: ['buddhism', 'buddhist-civilization'] },
+      { label: 'Christianity / Christian Civilization', subjectIds: ['christianity', 'christian-civilization'] },
+      { label: 'Mathematics / Combined Mathematics', subjectIds: ['mathematics', 'combined-mathematics'] },
+    ],
+    isPublished: true,
+  };
+
+  it('prevents combining Buddhism and Buddhist Civilization across Basket 2 & Basket 3 while allowing valid pairs', () => {
+    const conflictRes = evaluateCourseEligibility(
+      llbCourse,
+      'arts',
+      {
+        'basket-1': 'economics',
+        'basket-2': 'buddhism',
+        'basket-3': 'buddhist-civilization',
+      },
+      lawSubjectMap,
+      universityById,
+      streamById
+    );
+    assert.equal(conflictRes.status, 'near-match');
+    assert.equal(conflictRes.allMatchedPathways.length, 0);
+    assert.equal(conflictRes.bestPathway?.exclusionConflicts?.length, 1);
+    assert.match(
+      conflictRes.bestPathway?.summaryText ?? '',
+      /Cannot combine Buddhism and Buddhist Civilization together/
+    );
+
+    // Selecting Mathematics + Combined Mathematics + another subject also blocked
+    const mathsConflictRes = evaluateCourseEligibility(
+      llbCourse,
+      'physical-science',
+      {
+        'basket-1': 'combined-mathematics',
+        'basket-2': 'mathematics',
+        'basket-3': 'sinhala',
+      },
+      lawSubjectMap,
+      universityById,
+      streamById
+    );
+    assert.equal(mathsConflictRes.status, 'near-match');
+    assert.match(
+      mathsConflictRes.bestPathway?.summaryText ?? '',
+      /Cannot combine Mathematics and Combined Mathematics together/
+    );
+
+    // Replacing Buddhist Civilization with Sinhala makes it eligible
+    const validRes = evaluateCourseEligibility(
+      llbCourse,
+      'arts',
+      {
+        'basket-1': 'economics',
+        'basket-2': 'buddhism',
+        'basket-3': 'sinhala',
+      },
+      lawSubjectMap,
+      universityById,
+      streamById
+    );
+    assert.equal(validRes.status, 'eligible');
+    assert.equal(validRes.allMatchedPathways.length, 1);
+    assert.equal(validRes.bestPathway?.exclusionConflicts, undefined);
+
+    // Choosing both subjects from the same exclusion group before all 3 baskets are picked is NOT in-progress
+    const partialConflictRes = evaluateCourseEligibility(
+      llbCourse,
+      'arts',
+      {
+        'basket-1': null,
+        'basket-2': 'buddhism',
+        'basket-3': 'buddhist-civilization',
+      },
+      lawSubjectMap,
+      universityById,
+      streamById
+    );
+    assert.notEqual(partialConflictRes.status, 'eligible');
+    assert.notEqual(partialConflictRes.status, 'in-progress');
+
+    // Exclusion conflict + basket mismatch yields ineligible
+    const doubleProblemRes = evaluateCourseEligibility(
+      llbCourse,
+      'arts',
+      {
+        'basket-1': 'biology',
+        'basket-2': 'buddhism',
+        'basket-3': 'buddhist-civilization',
+      },
+      lawSubjectMap,
+      universityById,
+      streamById
+    );
+    assert.equal(doubleProblemRes.status, 'ineligible');
+  });
+
+  it('enforces degree exclusions even when wildcard __ALL_SUBJECTS__ is used in a basket', () => {
+    const openWithExclusions: DegreeCourse = {
+      ...llbCourse,
+      id: 'uoc-open-excl',
+      pathways: [
+        {
+          label: '1 Core + Any 2 (Excluding conflicting pairs)',
+          streamIds: [],
+          basket1SubjectIds: ['accounting', 'economics'],
+          basket2SubjectIds: [ALL_SUBJECTS_WILDCARD],
+          basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+        },
+      ],
+    };
+
+    const res = evaluateCourseEligibility(
+      openWithExclusions,
+      'all',
+      {
+        'basket-1': 'accounting',
+        'basket-2': 'buddhism',
+        'basket-3': 'buddhist-civilization',
+      },
+      lawSubjectMap,
+      universityById,
+      streamById
+    );
+    assert.equal(res.status, 'near-match');
+    assert.equal(res.allMatchedPathways.length, 0);
+  });
+
+  it('matches brute-force counts and omits conflicting combinations from previews', () => {
+    const bruteForceWithExclusions = (
+      b1: string[],
+      b2: string[],
+      b3: string[],
+      groups: SubjectExclusionGroup[]
+    ) => {
+      const seen = new Set<string>();
+      for (const a of b1) {
+        for (const b of b2) {
+          if (b === a) continue;
+          for (const c of b3) {
+            if (c === a || c === b) continue;
+            if (findExclusionConflicts([a, b, c], groups).length > 0) continue;
+            seen.add([a, b, c].sort().join('|'));
+          }
+        }
+      }
+      return seen.size;
+    };
+
+    // Case 1: Law pathway with 3 exclusion groups
+    const p = llbCourse.pathways[0];
+    const groups = llbCourse.excludedSubjectGroups!;
+    assert.equal(
+      countTotalBasketCombinations(p, undefined, groups),
+      bruteForceWithExclusions(p.basket1SubjectIds, p.basket2SubjectIds, p.basket3SubjectIds, groups)
+    );
+
+    // Case 2: Overlapping + 3-item exclusion groups on overlapping pools
+    const overlapGroups: SubjectExclusionGroup[] = [
+      { label: 'G1', subjectIds: ['s1', 's2', 's3'] },
+      { label: 'G2', subjectIds: ['s2', 's4'] },
+      { label: 'G3', subjectIds: ['s4', 's5'] },
+    ];
+    const overlapPathway: EligibilityPathway = {
+      label: 'Overlap',
+      streamIds: [],
+      basket1SubjectIds: ['s1', 's2', 's3', 's6'],
+      basket2SubjectIds: ['s2', 's3', 's4', 's5', 's6'],
+      basket3SubjectIds: ['s1', 's4', 's5', 's6', 's7'],
+    };
+    assert.equal(
+      countTotalBasketCombinations(overlapPathway, undefined, overlapGroups),
+      bruteForceWithExclusions(
+        overlapPathway.basket1SubjectIds,
+        overlapPathway.basket2SubjectIds,
+        overlapPathway.basket3SubjectIds,
+        overlapGroups
+      )
+    );
+
+    // Case 3: Wildcard + exclusions parity
+    const allIds = lawSubjects.map((s) => s.id);
+    const wildcardPathway: EligibilityPathway = {
+      label: 'Wildcard + Excl',
+      streamIds: [],
+      basket1SubjectIds: ['accounting', 'economics'],
+      basket2SubjectIds: [ALL_SUBJECTS_WILDCARD],
+      basket3SubjectIds: [ALL_SUBJECTS_WILDCARD],
+    };
+    assert.equal(
+      countTotalBasketCombinations(wildcardPathway, allIds, groups),
+      bruteForceWithExclusions(wildcardPathway.basket1SubjectIds, allIds, allIds, groups)
+    );
+
+    // Preview omits conflicting pairs
+    const simpleConflictPathway: EligibilityPathway = {
+      label: 'Preview Excl',
+      streamIds: ['arts'],
+      basket1SubjectIds: ['economics'],
+      basket2SubjectIds: ['buddhism'],
+      basket3SubjectIds: ['buddhist-civilization', 'sinhala'],
+    };
+    assert.deepEqual(
+      generateValidCombinationsPreview(simpleConflictPathway, lawSubjectMap, 10, groups),
+      ['Economics + Buddhism + Sinhala']
+    );
+  });
+
+  it('deep-clones excludedSubjectGroups when duplicating a degree course', () => {
+    const draft = buildCourseCloneDraft(llbCourse, universities, [llbCourse], lawSubjectMap);
+    assert.deepEqual(draft.excludedSubjectGroups, llbCourse.excludedSubjectGroups);
+    draft.excludedSubjectGroups[0].subjectIds.push('sinhala');
+    assert.deepEqual(llbCourse.excludedSubjectGroups?.[0].subjectIds, [
+      'buddhism',
+      'buddhist-civilization',
+    ]);
+  });
+});
 

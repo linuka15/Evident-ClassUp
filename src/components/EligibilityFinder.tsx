@@ -1186,6 +1186,36 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                             )}
                           </div>
 
+                          {isAllThreeSelected &&
+                            result.bestPathway?.exclusionConflicts &&
+                            result.bestPathway.exclusionConflicts.length > 0 && (
+                              <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3.5 py-2.5 text-xs text-[#92400E]">
+                                <span className="font-semibold">Combination Conflict:</span>{' '}
+                                {result.bestPathway.summaryText}
+                              </div>
+                            )}
+
+                          {result.course.excludedSubjectGroups &&
+                            result.course.excludedSubjectGroups.length > 0 && (
+                              <div>
+                                <h4 className="text-xs uppercase tracking-wider text-[#57534E] mb-1.5">
+                                  Subject Combination Restrictions (At Most 1 per Group)
+                                </h4>
+                                <ul className="space-y-1 text-xs text-[#57534E]">
+                                  {result.course.excludedSubjectGroups.map((group, gIdx) => (
+                                    <li key={gIdx}>
+                                      <span className="font-medium text-[#1C1917]">
+                                        {group.label}:
+                                      </span>{' '}
+                                      {group.subjectIds
+                                        .map((id) => subjectById.get(id)?.name ?? id)
+                                        .join(' / ')}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
                           <div>
                             <h4 className="text-xs uppercase tracking-wider text-[#57534E] mb-2">
                               Accepted 3-Basket Subject Pathways
@@ -1195,11 +1225,13 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                 const combos = generateValidCombinationsPreview(
                                   pathway,
                                   subjectById,
-                                  6
+                                  6,
+                                  result.course.excludedSubjectGroups
                                 );
                                 const totalCombos = countTotalBasketCombinations(
                                   pathway,
-                                  allCatalogSubjectIds
+                                  allCatalogSubjectIds,
+                                  result.course.excludedSubjectGroups
                                 );
                                 const pathwayEval = isAllThreeSelected
                                   ? evaluatePathway(
@@ -1207,9 +1239,15 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                       selectedStreamId,
                                       selectedByBasket,
                                       subjectById,
-                                      streamById
+                                      streamById,
+                                      result.course.excludedSubjectGroups
                                     )
                                   : null;
+                                const conflictingSet = new Set(
+                                  pathwayEval?.exclusionConflicts?.flatMap(
+                                    (c) => c.conflictingSubjectIds
+                                  ) ?? []
+                                );
                                 return (
                                   <div
                                     key={idx}
@@ -1242,15 +1280,24 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                             : isAllMode
                                             ? Boolean(chosen)
                                             : Boolean(chosen && poolIds.includes(chosen));
-                                          const matchedSubject =
-                                            isAllThreeSelected && isMatched && chosen
+                                          const isConflicting = Boolean(
+                                            isAllThreeSelected &&
+                                              chosen &&
+                                              conflictingSet.has(chosen)
+                                          );
+                                          const chosenSubject =
+                                            isAllThreeSelected && chosen
                                               ? subjectById.get(chosen)
                                               : undefined;
+                                          const matchedSubject =
+                                            isMatched && !isConflicting ? chosenSubject : undefined;
                                           return (
                                             <div
                                               key={b.id}
                                               className={`rounded-md border px-2.5 py-2 ${
-                                                isAllThreeSelected && isMatched
+                                                isConflicting
+                                                  ? 'bg-[#FFFBEB] border-[#FDE68A]'
+                                                  : isAllThreeSelected && isMatched
                                                   ? 'bg-[#F0FDF4] border-[#BBF7D0]'
                                                   : 'bg-white border-[#EBE6DF]'
                                               }`}
@@ -1262,10 +1309,16 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                                   : poolIds.length}
                                                 )
                                               </p>
-                                              {matchedSubject && (
-                                                <p className="text-[11px] font-medium text-[#14532D] mb-1">
-                                                  Matched: {matchedSubject.name}
+                                              {isConflicting && chosenSubject ? (
+                                                <p className="text-[11px] font-medium text-[#B45309] mb-1">
+                                                  Conflict: {chosenSubject.name}
                                                 </p>
+                                              ) : (
+                                                matchedSubject && (
+                                                  <p className="text-[11px] font-medium text-[#14532D] mb-1">
+                                                    Matched: {matchedSubject.name}
+                                                  </p>
+                                                )
                                               )}
                                               <p className="text-[#57534E] leading-relaxed">
                                                 {isAllMode

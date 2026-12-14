@@ -5,6 +5,7 @@ import {
   DegreeCourse,
   EligibilityPathway,
   EligibilityStatus,
+  ExclusionConflict,
   getBasketLabel,
   inferDefaultBasket,
   isAllSubjectsPool,
@@ -12,6 +13,7 @@ import {
   PathwayEvaluation,
   SUBJECT_BASKET_IDS,
   SubjectBasketId,
+  SubjectExclusionGroup,
   University,
 } from '../types/catalog';
 
@@ -165,7 +167,119 @@ export function hydratePathwayToBaskets(
   };
 }
 
-export function countTotalBasketCombinations(
+export function findExclusionConflicts(
+  selectedSubjectIds: readonly string[],
+  excludedSubjectGroups?: readonly SubjectExclusionGroup[]
+): ExclusionConflict[] {
+  if (!excludedSubjectGroups || excludedSubjectGroups.length === 0) return [];
+  const uniqueSelected = Array.from(new Set(selectedSubjectIds.filter(Boolean)));
+  if (uniqueSelected.length < 2) return [];
+  const selectedSet = new Set(uniqueSelected);
+  const conflicts: ExclusionConflict[] = [];
+
+  for (const group of excludedSubjectGroups) {
+    const seen = new Set<string>();
+    const matched: string[] = [];
+    for (const id of group.subjectIds) {
+      if (selectedSet.has(id) && !seen.has(id)) {
+        seen.add(id);
+        matched.push(id);
+      }
+    }
+    if (matched.length >= 2) {
+      conflicts.push({
+        groupLabel: group.label,
+        conflictingSubjectIds: matched,
+      });
+    }
+  }
+
+  return conflicts;
+}
+
+function countConflictReplacements(conflicts: readonly ExclusionConflict[]): number {
+  let extra = 0;
+  for (const c of conflicts) {
+    extra += Math.max(1, c.conflictingSubjectIds.length - 1);
+  }
+  return extra;
+}
+
+function formatConflictSummary(
+  conflicts: readonly ExclusionConflict[],
+  subjectById: Map<string, ALSubject>
+): string {
+  const parts = conflicts.map((c) => {
+    const names = c.conflictingSubjectIds.map((id) => subjectById.get(id)?.name ?? id);
+    if (names.length <= 1) return names[0] ?? c.groupLabel;
+    if (names.length === 2) return `${names[0]} and ${names[1]}`;
+    return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+  });
+  return `Cannot combine ${parts.join('; ')} together`;
+}
+
+function coversAllThreeBaskets(m1: number, m2: number, m3: number): boolean {
+  return (
+    ((m1 & 1) !== 0 && (m2 & 2) !== 0 && (m3 & 4) !== 0) ||
+    ((m1 & 1) !== 0 && (m3 & 2) !== 0 && (m2 & 4) !== 0) ||
+    ((m2 & 1) !== 0 && (m1 & 2) !== 0 && (m3 & 4) !== 0) ||
+    ((m2 & 1) !== 0 && (m3 & 2) !== 0 && (m1 & 4) !== 0) ||
+    ((m3 & 1) !== 0 && (m1 & 2) !== 0 && (m2 & 4) !== 0) ||
+    ((m3 & 1) !== 0 && (m2 & 2) !== 0 && (m1 & 4) !== 0)
+  );
+}
+
+function countVennTriples(
+  poolA: string[],
+  poolB: string[],
+  poolC: string[],
+  outsideC = 0
+): number {
+  const maskById = new Map<string, number>();
+  for (const id of poolA) {
+    maskById.set(id, (maskById.get(id) ?? 0) | 1);
+  }
+  for (const id of poolB) {
+    maskById.set(id, (maskById.get(id) ?? 0) | 2);
+  }
+  for (const id of poolC) {
+    maskById.set(id, (maskById.get(id) ?? 0) | 4);
+  }
+
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const mask of maskById.values()) {
+    counts[mask] += 1;
+  }
+  if (outsideC > 0) {
+    counts[4] += outsideC;
+  }
+
+  let total = 0;
+  for (let m1 = 1; m1 <= 7; m1++) {
+    const c1 = counts[m1];
+    if (c1 === 0) continue;
+    for (let m2 = m1; m2 <= 7; m2++) {
+      const c2 = counts[m2];
+      if (c2 === 0) continue;
+      for (let m3 = m2; m3 <= 7; m3++) {
+        const c3 = counts[m3];
+        if (c3 === 0 || !coversAllThreeBaskets(m1, m2, m3)) continue;
+        if (m1 === m2 && m2 === m3) {
+          total += (c1 * (c1 - 1) * (c1 - 2)) / 6;
+        } else if (m1 === m2) {
+          total += ((c1 * (c1 - 1)) / 2) * c3;
+        } else if (m2 === m3) {
+          total += c1 * ((c2 * (c2 - 1)) / 2);
+        } else {
+          total += c1 * c2 * c3;
+        }
+      }
+    }
+  }
+  return total;
+}
+
+function countBaseBasketCombinations(
   pathway: EligibilityPathway,
   allSubjectIds?: string[]
 ): number {
@@ -179,17 +293,7 @@ export function countTotalBasketCombinations(
   const all3 = isAllSubjectsPool(b3);
 
   if (!all1 && !all2 && !all3) {
-    const seen = new Set<string>();
-    for (const id1 of b1) {
-      for (const id2 of b2) {
-        if (id2 === id1) continue;
-        for (const id3 of b3) {
-          if (id3 === id1 || id3 === id2) continue;
-          seen.add([id1, id2, id3].sort().join('|'));
-        }
-      }
-    }
-    return seen.size;
+    return countVennTriples(b1, b2, b3);
   }
 
   if (!allSubjectIds || allSubjectIds.length === 0) return 0;
@@ -225,22 +329,126 @@ export function countTotalBasketCombinations(
   const [poolA, poolB] = explicitPools;
   const abUnion = new Set<string>([...poolA, ...poolB]);
   const outsideCount = Math.max(0, universe.size - abUnion.size);
-  const seenPairs = new Set<string>();
-  const seenTriples = new Set<string>();
+  return countVennTriples(poolA, poolB, Array.from(abUnion), outsideCount);
+}
 
-  for (const a of poolA) {
-    for (const b of poolB) {
-      if (a === b) continue;
-      const pairKey = a < b ? `${a}|${b}` : `${b}|${a}`;
-      seenPairs.add(pairKey);
-      for (const c of abUnion) {
-        if (c === a || c === b) continue;
-        seenTriples.add([a, b, c].sort().join('|'));
+export function countTotalBasketCombinations(
+  pathway: EligibilityPathway,
+  allSubjectIds?: string[],
+  excludedSubjectGroups?: readonly SubjectExclusionGroup[]
+): number {
+  const totalAll = countBaseBasketCombinations(pathway, allSubjectIds);
+  if (totalAll === 0 || !excludedSubjectGroups || excludedSubjectGroups.length === 0) {
+    return totalAll;
+  }
+
+  const b1 = pathway.basket1SubjectIds ?? [];
+  const b2 = pathway.basket2SubjectIds ?? [];
+  const b3 = pathway.basket3SubjectIds ?? [];
+  const all1 = isAllSubjectsPool(b1);
+  const all2 = isAllSubjectsPool(b2);
+  const all3 = isAllSubjectsPool(b3);
+
+  const maskById = new Map<string, number>();
+  if (!all1 && !all2 && !all3) {
+    for (const id of b1) maskById.set(id, (maskById.get(id) ?? 0) | 1);
+    for (const id of b2) maskById.set(id, (maskById.get(id) ?? 0) | 2);
+    for (const id of b3) maskById.set(id, (maskById.get(id) ?? 0) | 4);
+  } else {
+    const universe = new Set<string>(allSubjectIds ?? []);
+    if (!all1) for (const id of b1) universe.add(id);
+    if (!all2) for (const id of b2) universe.add(id);
+    if (!all3) for (const id of b3) universe.add(id);
+
+    const set1 = all1 ? universe : new Set(b1);
+    const set2 = all2 ? universe : new Set(b2);
+    const set3 = all3 ? universe : new Set(b3);
+    for (const id of universe) {
+      let m = 0;
+      if (set1.has(id)) m |= 1;
+      if (set2.has(id)) m |= 2;
+      if (set3.has(id)) m |= 4;
+      if (m > 0) maskById.set(id, m);
+    }
+  }
+
+  const constrainedIndexById = new Map<string, number>();
+  const constrainedMasks: number[] = [];
+  const forbiddenNeighbors: Set<number>[] = [];
+  const pairSet = new Set<string>();
+  const pairList: [number, number][] = [];
+
+  const getConstrainedIndex = (id: string): number => {
+    const existing = constrainedIndexById.get(id);
+    if (existing !== undefined) return existing;
+    const idx = constrainedMasks.length;
+    constrainedIndexById.set(id, idx);
+    constrainedMasks.push(maskById.get(id) ?? 0);
+    forbiddenNeighbors.push(new Set<number>());
+    return idx;
+  };
+
+  for (const group of excludedSubjectGroups) {
+    const activeIds = Array.from(
+      new Set(group.subjectIds.filter((id) => (maskById.get(id) ?? 0) > 0))
+    );
+    if (activeIds.length < 2) continue;
+
+    const indices = activeIds.map(getConstrainedIndex);
+    for (let i = 0; i < indices.length; i++) {
+      for (let j = i + 1; j < indices.length; j++) {
+        const a = indices[i];
+        const b = indices[j];
+        const u = a < b ? a : b;
+        const v = a < b ? b : a;
+        const key = `${u}:${v}`;
+        if (!pairSet.has(key)) {
+          pairSet.add(key);
+          pairList.push([u, v]);
+          forbiddenNeighbors[u].add(v);
+          forbiddenNeighbors[v].add(u);
+        }
       }
     }
   }
 
-  return seenPairs.size * outsideCount + seenTriples.size;
+  if (pairList.length === 0) return totalAll;
+
+  const freeCountsByMask = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (const [id, mask] of maskById.entries()) {
+    if (mask > 0 && !constrainedIndexById.has(id)) {
+      freeCountsByMask[mask] += 1;
+    }
+  }
+
+  let invalidCount = 0;
+  const mCount = constrainedMasks.length;
+
+  for (const [u, v] of pairList) {
+    const mu = constrainedMasks[u];
+    const mv = constrainedMasks[v];
+
+    for (let mw = 1; mw <= 7; mw++) {
+      const cnt = freeCountsByMask[mw];
+      if (cnt > 0 && coversAllThreeBaskets(mu, mv, mw)) {
+        invalidCount += cnt;
+      }
+    }
+
+    for (let w = 0; w < mCount; w++) {
+      if (w === u || w === v) continue;
+      if (!coversAllThreeBaskets(mu, mv, constrainedMasks[w])) continue;
+      if (w < u) {
+        const wNeighbors = forbiddenNeighbors[w];
+        if (wNeighbors.has(u) || wNeighbors.has(v)) continue;
+      } else if (w < v) {
+        if (forbiddenNeighbors[u].has(w)) continue;
+      }
+      invalidCount += 1;
+    }
+  }
+
+  return Math.max(0, totalAll - invalidCount);
 }
 
 const BASKET_PERMUTATIONS: [SubjectBasketId, SubjectBasketId, SubjectBasketId][] = [
@@ -337,7 +545,8 @@ export function evaluatePathway(
   selectedStreamId: string,
   selection: SubjectSelectionInput,
   subjectById: Map<string, ALSubject>,
-  streamById?: Map<string, string>
+  streamById?: Map<string, string>,
+  excludedSubjectGroups?: readonly SubjectExclusionGroup[]
 ): PathwayEvaluation {
   const streamAllowed =
     selectedStreamId === 'all' ||
@@ -346,6 +555,10 @@ export function evaluatePathway(
 
   const selectedByBasket = groupSelectedByBasket(selection, subjectById);
   const selectedSubjectIds = extractSelectedSubjectIds(selection);
+  const exclusionConflicts = findExclusionConflicts(
+    selectedSubjectIds,
+    excludedSubjectGroups
+  );
 
   if (!streamAllowed) {
     const streamNames = pathway.streamIds
@@ -365,6 +578,7 @@ export function evaluatePathway(
       matchedElectiveIds: [],
       remainingElectivesNeeded: pathway.electivePickCount ?? 0,
       totalMissingCount: 4,
+      ...(exclusionConflicts.length > 0 ? { exclusionConflicts } : {}),
       summaryText: streamNames
         ? `Requires ${streamNames} stream`
         : 'Requires a different A/L stream',
@@ -377,6 +591,8 @@ export function evaluatePathway(
     return `${slice.join(sep)}${ids.length > maxNames ? '…' : ''}`;
   };
 
+  const conflictExtraCount = countConflictReplacements(exclusionConflicts);
+
   // --- 3-Basket Evaluation Mode ---
   if (hasBasketPools(pathway)) {
     const basketDetails = evaluateBasketAssignment(selectedByBasket, pathway, subjectById);
@@ -386,7 +602,8 @@ export function evaluatePathway(
     const mismatchedDetails = basketDetails.filter((d) => d.status === 'mismatched');
 
     const selectedCount = 3 - unselectedDetails.length;
-    const totalMissingCount = unselectedDetails.length + mismatchedDetails.length;
+    const totalMissingCount =
+      unselectedDetails.length + mismatchedDetails.length + conflictExtraCount;
 
     let status: EligibilityStatus = 'ineligible';
     if (selectedCount === 0) {
@@ -394,9 +611,10 @@ export function evaluatePathway(
     } else if (totalMissingCount === 0) {
       status = 'eligible';
     } else if (selectedCount < 3) {
-      if (mismatchedDetails.length === 0) {
+      const issueCount = mismatchedDetails.length + conflictExtraCount;
+      if (issueCount === 0) {
         status = 'in-progress';
-      } else if (mismatchedDetails.length === 1) {
+      } else if (issueCount === 1) {
         status = 'near-match';
       } else {
         status = 'ineligible';
@@ -419,6 +637,17 @@ export function evaluatePathway(
     let summaryText = '';
     if (selectedCount === 0) {
       summaryText = 'Choose 1 subject from each of the 3 Baskets';
+    } else if (exclusionConflicts.length > 0) {
+      const conflictText = formatConflictSummary(exclusionConflicts, subjectById);
+      const nonMatched = [...mismatchedDetails, ...unselectedDetails];
+      if (nonMatched.length === 0) {
+        summaryText =
+          status === 'near-match' ? `${conflictText} (swap 1)` : conflictText;
+      } else {
+        summaryText = `${conflictText} · ${nonMatched
+          .map(describeBasketRequirement)
+          .join(' + ')}`;
+      }
     } else if (status === 'eligible') {
       const matchedIds = matchedDetails
         .map((d) => d.selectedSubjectId)
@@ -460,6 +689,7 @@ export function evaluatePathway(
       matchedElectiveIds: [],
       remainingElectivesNeeded: 0,
       totalMissingCount,
+      ...(exclusionConflicts.length > 0 ? { exclusionConflicts } : {}),
       summaryText,
     };
   }
@@ -490,7 +720,8 @@ export function evaluatePathway(
     0,
     legacyElectivePick - matchedElectiveIds.length
   );
-  const totalMissingCount = missingRequiredIds.length + remainingElectivesNeeded;
+  const baseMissingCount = missingRequiredIds.length + remainingElectivesNeeded;
+  const totalMissingCount = baseMissingCount + conflictExtraCount;
 
   const remainingSlots = Math.max(0, 3 - uniqueSelectedIds.length);
   let status: EligibilityStatus = 'ineligible';
@@ -500,9 +731,11 @@ export function evaluatePathway(
   } else if (totalMissingCount === 0) {
     status = 'eligible';
   } else if (uniqueSelectedIds.length < 3) {
-    if (totalMissingCount <= remainingSlots) {
+    if (conflictExtraCount === 0 && baseMissingCount <= remainingSlots) {
       status = 'in-progress';
-    } else if (totalMissingCount === remainingSlots + 1) {
+    } else if (baseMissingCount <= remainingSlots && conflictExtraCount === 1) {
+      status = 'near-match';
+    } else if (conflictExtraCount === 0 && baseMissingCount === remainingSlots + 1) {
       status = 'near-match';
     } else {
       status = 'ineligible';
@@ -543,7 +776,16 @@ export function evaluatePathway(
   };
 
   let summaryText = '';
-  if (status === 'eligible') {
+  if (exclusionConflicts.length > 0) {
+    const conflictText = formatConflictSummary(exclusionConflicts, subjectById);
+    const missingParts = describeMissingParts();
+    summaryText =
+      missingParts.length > 0
+        ? `${conflictText} · ${missingParts.join(' + ')}`
+        : status === 'near-match'
+        ? `${conflictText} (swap 1)`
+        : conflictText;
+  } else if (status === 'eligible') {
     const usedIds = [
       ...matchedRequiredIds,
       ...matchedElectiveIds.slice(0, legacyElectivePick),
@@ -595,6 +837,7 @@ export function evaluatePathway(
     matchedElectiveIds,
     remainingElectivesNeeded,
     totalMissingCount,
+    ...(exclusionConflicts.length > 0 ? { exclusionConflicts } : {}),
     summaryText,
   };
 }
@@ -646,7 +889,14 @@ export function evaluateCourseEligibility(
   }
 
   const evaluations = course.pathways.map((pathway) =>
-    evaluatePathway(pathway, selectedStreamId, selection, subjectById, streamById)
+    evaluatePathway(
+      pathway,
+      selectedStreamId,
+      selection,
+      subjectById,
+      streamById,
+      course.excludedSubjectGroups
+    )
   );
 
   evaluations.sort((a, b) => {
@@ -671,8 +921,13 @@ export function evaluateCourseEligibility(
 export function generateValidCombinationsPreview(
   pathway: EligibilityPathway,
   subjectById: Map<string, ALSubject>,
-  maxSamples = 8
+  maxSamples = 8,
+  excludedSubjectGroups?: readonly SubjectExclusionGroup[]
 ): string[] {
+  const hasExclusions = Boolean(excludedSubjectGroups && excludedSubjectGroups.length > 0);
+  const isExcludedTriple = (ids: string[]) =>
+    hasExclusions && findExclusionConflicts(ids, excludedSubjectGroups).length > 0;
+
   if (hasBasketPools(pathway)) {
     const b1Raw = pathway.basket1SubjectIds ?? [];
     const b2Raw = pathway.basket2SubjectIds ?? [];
@@ -695,6 +950,7 @@ export function generateValidCombinationsPreview(
         if (id2 === id1) continue;
         for (const id3 of b3) {
           if (id3 === id1 || id3 === id2) continue;
+          if (isExcludedTriple([id1, id2, id3])) continue;
           const key = [id1, id2, id3].sort().join('|');
           if (seen.has(key)) continue;
           seen.add(key);
@@ -704,7 +960,7 @@ export function generateValidCombinationsPreview(
         }
       }
     }
-    if (results.length === 0 && hasWildcard) {
+    if (results.length === 0 && hasWildcard && !hasExclusions) {
       const describePool = (raw: string[]) => {
         if (isAllSubjectsPool(raw)) return 'Any A/L Subject';
         return raw
@@ -719,6 +975,7 @@ export function generateValidCombinationsPreview(
 
   // Legacy fallback
   const reqIds = pathway.requiredSubjectIds ?? [];
+  if (isExcludedTriple(reqIds)) return [];
   const reqNames = reqIds.map((id) => subjectById.get(id)?.name ?? id);
   const pickCount = pathway.electivePickCount ?? 0;
   if (pickCount === 0) {
@@ -742,6 +999,7 @@ export function generateValidCombinationsPreview(
   function pickCombos(startIdx: number, chosen: string[]) {
     if (results.length >= maxSamples) return;
     if (chosen.length === pickCount) {
+      if (isExcludedTriple([...reqIds, ...chosen])) return;
       const names = [...reqNames, ...chosen.map((id) => subjectById.get(id)?.name ?? id)];
       results.push(names.join(' + '));
       return;
@@ -753,6 +1011,79 @@ export function generateValidCombinationsPreview(
 
   pickCombos(0, []);
   return results;
+}
+
+export interface CourseCloneDraft {
+  name: string;
+  courseCode: string;
+  universityId: string;
+  facultyName: string;
+  allowedStreamIds: string[];
+  pathways: EligibilityPathway[];
+  excludedSubjectGroups: SubjectExclusionGroup[];
+  durationYears: string;
+  medium: string;
+  overview: string;
+  isPublished: boolean;
+}
+
+export function buildCourseCloneDraft(
+  source: DegreeCourse,
+  universities: University[],
+  existingCourses: DegreeCourse[],
+  subjectById: Map<string, ALSubject>
+): CourseCloneDraft {
+  const normalizedTargetName = source.name.trim().toLowerCase();
+  const usedUniversityIds = new Set(
+    existingCourses
+      .filter((c) => c.name.trim().toLowerCase() === normalizedTargetName)
+      .map((c) => c.universityId)
+  );
+  const nextUniversity =
+    universities.find((u) => !usedUniversityIds.has(u.id))?.id ?? source.universityId;
+
+  const pathways: EligibilityPathway[] =
+    source.pathways.length > 0
+      ? source.pathways.map((p) => {
+          const hydrated = hydratePathwayToBaskets(p, subjectById);
+          return {
+            label: hydrated.label,
+            streamIds: [...hydrated.streamIds],
+            basket1SubjectIds: [...(hydrated.basket1SubjectIds ?? [])],
+            basket2SubjectIds: [...(hydrated.basket2SubjectIds ?? [])],
+            basket3SubjectIds: [...(hydrated.basket3SubjectIds ?? [])],
+          };
+        })
+      : [
+          {
+            label: 'Primary 3-Basket Pathway',
+            streamIds: [],
+            basket1SubjectIds: [],
+            basket2SubjectIds: [],
+            basket3SubjectIds: [],
+          },
+        ];
+
+  const excludedSubjectGroups: SubjectExclusionGroup[] = (
+    source.excludedSubjectGroups ?? []
+  ).map((g) => ({
+    label: g.label,
+    subjectIds: [...g.subjectIds],
+  }));
+
+  return {
+    name: source.name,
+    courseCode: '',
+    universityId: nextUniversity,
+    facultyName: source.facultyName ?? '',
+    allowedStreamIds: [...source.allowedStreamIds],
+    pathways,
+    excludedSubjectGroups,
+    durationYears: source.durationYears ? String(source.durationYears) : '',
+    medium: source.medium ?? 'English',
+    overview: source.overview ?? '',
+    isPublished: source.isPublished,
+  };
 }
 
 export function slugifyId(input: string): string {

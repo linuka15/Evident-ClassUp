@@ -146,9 +146,12 @@ export const FIELD_LIMITS = {
   courseStreamsMax: 10,
   coursePathwaysMax: 8,
   pathwayLabelMax: 140,
-  pathwayBasketMax: 30,
+  pathwayBasketMax: 100,
   pathwayRequiredMax: 3,
   pathwayElectiveMax: 20,
+  courseExclusionGroupsMax: 12,
+  exclusionGroupSubjectsMax: 20,
+  exclusionGroupLabelMax: 80,
   mediumMax: 60,
   overviewMax: 1200,
 } as const;
@@ -221,6 +224,16 @@ export interface EligibilityPathway {
   electivePickCount?: number;
 }
 
+export interface SubjectExclusionGroup {
+  label: string;
+  subjectIds: string[];
+}
+
+export interface ExclusionConflict {
+  groupLabel: string;
+  conflictingSubjectIds: string[];
+}
+
 export interface DegreeCourse {
   id: string;
   name: string;
@@ -229,6 +242,7 @@ export interface DegreeCourse {
   facultyName?: string;
   allowedStreamIds: string[];
   pathways: EligibilityPathway[];
+  excludedSubjectGroups?: SubjectExclusionGroup[];
   durationYears?: number;
   medium?: string;
   overview?: string;
@@ -263,6 +277,7 @@ export interface PathwayEvaluation {
   matchedElectiveIds: string[];
   remainingElectivesNeeded: number;
   totalMissingCount: number;
+  exclusionConflicts?: ExclusionConflict[];
   summaryText: string;
 }
 

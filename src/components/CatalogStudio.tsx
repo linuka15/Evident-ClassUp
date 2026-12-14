@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -24,6 +24,7 @@ import {
   saveUniversity,
 } from '../lib/catalogService';
 import {
+  buildCourseCloneDraft,
   countTotalBasketCombinations,
   generateValidCombinationsPreview,
   getPathwayBasketPool,
@@ -45,6 +46,7 @@ import {
   StudioStep,
   SUBJECT_BASKETS,
   SubjectBasketId,
+  SubjectExclusionGroup,
   UNIVERSITY_TYPES,
   University,
   UniversityType,
@@ -135,7 +137,15 @@ export function CatalogStudio() {
       basket3SubjectIds: [],
     },
   ]);
+  const [courseExclusionGroups, setCourseExclusionGroups] = useState<SubjectExclusionGroup[]>(
+    []
+  );
+  const [exclusionSubjectSearch, setExclusionSubjectSearch] = useState('');
   const [savedBasketDrafts, setSavedBasketDrafts] = useState<Record<string, string[]>>({});
+  const [clonedFromLabel, setClonedFromLabel] = useState<string | null>(null);
+  const [keepCourseDraftAfterSave, setKeepCourseDraftAfterSave] = useState(false);
+  const courseFormRef = useRef<HTMLFormElement | null>(null);
+  const courseCodeInputRef = useRef<HTMLInputElement | null>(null);
 
   // --- Step 5: Bulk Import/Export state ---
   const [jsonInput, setJsonInput] = useState('');
@@ -175,6 +185,66 @@ export function CatalogStudio() {
       }
     }
     return grouped;
+  }, [catalog.subjects]);
+
+  const availableExclusionPresets = useMemo<SubjectExclusionGroup[]>(() => {
+    const presetDefs: { label: string; pairMatchers: [string[], string[]] }[] = [
+      {
+        label: 'Buddhism / Buddhist Civilization',
+        pairMatchers: [
+          ['buddhism'],
+          ['buddhist civilization', 'buddhist-civilization', 'buddhist_civilization'],
+        ],
+      },
+      {
+        label: 'Christianity / Christian Civilization',
+        pairMatchers: [
+          ['christianity'],
+          ['christian civilization', 'christian-civilization', 'christian_civilization'],
+        ],
+      },
+      {
+        label: 'Islam / Islamic Civilization',
+        pairMatchers: [
+          ['islam'],
+          ['islamic civilization', 'islamic-civilization', 'islamic_civilization'],
+        ],
+      },
+      {
+        label: 'Hinduism / Hindu Civilization',
+        pairMatchers: [
+          ['hinduism'],
+          ['hindu civilization', 'hindu-civilization', 'hindu_civilization'],
+        ],
+      },
+      {
+        label: 'Mathematics / Combined Mathematics',
+        pairMatchers: [
+          ['mathematics'],
+          ['combined mathematics', 'combined-mathematics', 'combined-maths'],
+        ],
+      },
+    ];
+
+    const findMatch = (keys: string[]) =>
+      catalog.subjects.find((s) => {
+        const nameLower = s.name.trim().toLowerCase();
+        const idLower = s.id.trim().toLowerCase();
+        return keys.includes(nameLower) || keys.includes(idLower);
+      });
+
+    const out: SubjectExclusionGroup[] = [];
+    for (const def of presetDefs) {
+      const first = findMatch(def.pairMatchers[0]);
+      const second = findMatch(def.pairMatchers[1]);
+      if (first && second && first.id !== second.id) {
+        out.push({
+          label: def.label,
+          subjectIds: [first.id, second.id],
+        });
+      }
+    }
+    return out;
   }, [catalog.subjects]);
 
   const filteredAdminSubjects = useMemo(() => {
@@ -485,7 +555,9 @@ export function CatalogStudio() {
     setCourseOverview('');
     setCoursePublished(true);
     setPathwaySubjectSearch('');
+    setExclusionSubjectSearch('');
     setSavedBasketDrafts({});
+    setClonedFromLabel(null);
     setCoursePathways([
       {
         label: 'Primary 3-Basket Pathway',
@@ -495,6 +567,47 @@ export function CatalogStudio() {
         basket3SubjectIds: [],
       },
     ]);
+    setCourseExclusionGroups([]);
+  };
+
+  const applyCourseCloneDraft = (
+    source: DegreeCourse,
+    existingCoursesOverride?: DegreeCourse[]
+  ) => {
+    const draft = buildCourseCloneDraft(
+      source,
+      catalog.universities,
+      existingCoursesOverride ?? catalog.courses,
+      subjectById
+    );
+    setEditingCourseId(null);
+    setCourseIdInput('');
+    setCourseName(draft.name);
+    setCourseCode(draft.courseCode);
+    setCourseUniId(draft.universityId);
+    setCourseFaculty(draft.facultyName);
+    setCourseStreamIds(draft.allowedStreamIds);
+    setCourseDuration(draft.durationYears);
+    setCourseMedium(draft.medium);
+    setCourseOverview(draft.overview);
+    setCoursePublished(draft.isPublished);
+    setPathwaySubjectSearch('');
+    setExclusionSubjectSearch('');
+    setSavedBasketDrafts({});
+    setCoursePathways(draft.pathways);
+    setCourseExclusionGroups(draft.excludedSubjectGroups);
+  };
+
+  const cloneCourse = (course: DegreeCourse) => {
+    const uni = universityById.get(course.universityId);
+    const sourceTag = `${course.name} (${uni?.shortCode ?? course.universityId} · ${course.courseCode})`;
+    applyCourseCloneDraft(course);
+    setClonedFromLabel(sourceTag);
+    showSuccess(
+      `Copied "${course.name}" details into a new course draft. Choose the new University, enter the Course Code, and save.`
+    );
+    courseFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => courseCodeInputRef.current?.focus(), 120);
   };
 
   const updatePathway = (idx: number, patch: Partial<EligibilityPathway>) => {
@@ -514,6 +627,20 @@ export function CatalogStudio() {
         : basketId === 'basket-2'
         ? 'basket2SubjectIds'
         : 'basket3SubjectIds';
+
+    const existingList = (coursePathways[pathwayIdx]?.[key] ?? []).filter(
+      (id) => id !== ALL_SUBJECTS_WILDCARD
+    );
+    if (
+      !existingList.includes(subjectId) &&
+      existingList.length >= FIELD_LIMITS.pathwayBasketMax
+    ) {
+      setNotice({
+        type: 'error',
+        text: `Maximum ${FIELD_LIMITS.pathwayBasketMax} specific subjects allowed per Basket. Switch to "All Subjects (Auto-include existing & future)" to include all subjects automatically.`,
+      });
+      return;
+    }
 
     setCoursePathways((prev) =>
       prev.map((p, i) => {
@@ -544,6 +671,12 @@ export function CatalogStudio() {
         : basketId === 'basket-2'
         ? 'basket2SubjectIds'
         : 'basket3SubjectIds';
+    if (ids.length > FIELD_LIMITS.pathwayBasketMax) {
+      setNotice({
+        type: 'error',
+        text: `Selected the first ${FIELD_LIMITS.pathwayBasketMax} subjects (per-basket maximum). Switch to "All Subjects (Auto-include existing & future)" to include all ${ids.length} subjects automatically.`,
+      });
+    }
     updatePathway(pathwayIdx, {
       [key]: ids.slice(0, FIELD_LIMITS.pathwayBasketMax),
     });
@@ -588,6 +721,47 @@ export function CatalogStudio() {
     );
   };
 
+  const toggleExclusionGroupSubject = (groupIdx: number, subjectId: string) => {
+    const existingIds = courseExclusionGroups[groupIdx]?.subjectIds ?? [];
+    if (
+      !existingIds.includes(subjectId) &&
+      existingIds.length >= FIELD_LIMITS.exclusionGroupSubjectsMax
+    ) {
+      setNotice({
+        type: 'error',
+        text: `Maximum ${FIELD_LIMITS.exclusionGroupSubjectsMax} subjects allowed per mutually exclusive group.`,
+      });
+      return;
+    }
+    setCourseExclusionGroups((prev) =>
+      prev.map((g, i) => {
+        if (i !== groupIdx) return g;
+        const exists = g.subjectIds.includes(subjectId);
+        return {
+          ...g,
+          subjectIds: exists
+            ? g.subjectIds.filter((id) => id !== subjectId)
+            : [...g.subjectIds, subjectId],
+        };
+      })
+    );
+  };
+
+  const addExclusionPreset = (preset: SubjectExclusionGroup) => {
+    setCourseExclusionGroups((prev) => {
+      if (prev.length >= FIELD_LIMITS.courseExclusionGroupsMax) return prev;
+      const targetKey = [...preset.subjectIds].sort().join('|');
+      const alreadyExists = prev.some(
+        (g) => [...g.subjectIds].sort().join('|') === targetKey
+      );
+      if (alreadyExists) return prev;
+      return [
+        ...prev,
+        { label: preset.label, subjectIds: [...preset.subjectIds] },
+      ];
+    });
+  };
+
   const handleSaveCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
@@ -610,6 +784,16 @@ export function CatalogStudio() {
           );
         }
       }
+      for (let i = 0; i < courseExclusionGroups.length; i++) {
+        const g = courseExclusionGroups[i];
+        if (g.subjectIds.length < 2) {
+          throw new Error(
+            `Mutually exclusive group ${i + 1} ("${
+              g.label.trim() || `Exclusion Group ${i + 1}`
+            }") must select at least 2 subjects, or remove the empty group.`
+          );
+        }
+      }
 
       const id =
         editingCourseId ??
@@ -617,30 +801,50 @@ export function CatalogStudio() {
 
       const parsedDuration = courseDuration ? Number(courseDuration) : undefined;
 
-      await saveCourse(
-        {
-          id,
-          name: courseName,
-          courseCode,
-          universityId: targetUniId,
-          facultyName: courseFaculty,
-          allowedStreamIds: courseStreamIds,
-          pathways: coursePathways.map((p) => ({
-            ...p,
-            streamIds: p.streamIds.length > 0 ? p.streamIds : courseStreamIds,
-          })),
-          durationYears:
-            parsedDuration && Number.isFinite(parsedDuration) ? parsedDuration : undefined,
-          medium: courseMedium,
-          overview: courseOverview,
-          isPublished: coursePublished,
-        },
-        uid,
-        !editingCourseId
+      const normalizedExclusions: SubjectExclusionGroup[] = courseExclusionGroups.map(
+        (g, idx) => ({
+          label: g.label.trim() || `Exclusion Group ${idx + 1}`,
+          subjectIds: [...g.subjectIds],
+        })
       );
+
+      const courseToSave: Omit<DegreeCourse, 'createdAt' | 'updatedAt' | 'createdBy'> = {
+        id,
+        name: courseName,
+        courseCode,
+        universityId: targetUniId,
+        facultyName: courseFaculty,
+        allowedStreamIds: courseStreamIds,
+        pathways: coursePathways.map((p) => ({
+          ...p,
+          streamIds: p.streamIds.length > 0 ? p.streamIds : courseStreamIds,
+        })),
+        ...(normalizedExclusions.length > 0
+          ? { excludedSubjectGroups: normalizedExclusions }
+          : {}),
+        durationYears:
+          parsedDuration && Number.isFinite(parsedDuration) ? parsedDuration : undefined,
+        medium: courseMedium,
+        overview: courseOverview,
+        isPublished: coursePublished,
+      };
+
+      await saveCourse(courseToSave, uid, !editingCourseId);
       await refreshCatalog();
-      showSuccess(editingCourseId ? 'Degree course updated.' : 'Degree course added.');
-      resetCourseForm();
+      if (!editingCourseId && keepCourseDraftAfterSave) {
+        const savedUni = universityById.get(targetUniId);
+        applyCourseCloneDraft(courseToSave, [...catalog.courses, courseToSave]);
+        setClonedFromLabel(
+          `${courseToSave.name} (${savedUni?.shortCode ?? targetUniId} · ${courseToSave.courseCode})`
+        );
+        showSuccess(
+          'Degree course added. Details kept—select the next University, enter the new Course Code, and save.'
+        );
+        setTimeout(() => courseCodeInputRef.current?.focus(), 80);
+      } else {
+        showSuccess(editingCourseId ? 'Degree course updated.' : 'Degree course added.');
+        resetCourseForm();
+      }
     } catch (err) {
       showError(err);
     } finally {
@@ -650,6 +854,7 @@ export function CatalogStudio() {
 
   const editCourse = (course: DegreeCourse) => {
     setEditingCourseId(course.id);
+    setClonedFromLabel(null);
     setCourseIdInput(course.id);
     setCourseName(course.name);
     setCourseCode(course.courseCode);
@@ -661,6 +866,7 @@ export function CatalogStudio() {
     setCourseOverview(course.overview ?? '');
     setCoursePublished(course.isPublished);
     setPathwaySubjectSearch('');
+    setExclusionSubjectSearch('');
     setSavedBasketDrafts({});
     setCoursePathways(
       course.pathways.length > 0
@@ -674,6 +880,12 @@ export function CatalogStudio() {
               basket3SubjectIds: [],
             },
           ]
+    );
+    setCourseExclusionGroups(
+      (course.excludedSubjectGroups ?? []).map((g) => ({
+        label: g.label,
+        subjectIds: [...g.subjectIds],
+      }))
     );
   };
 
@@ -736,6 +948,7 @@ export function CatalogStudio() {
           facultyName,
           allowedStreamIds,
           pathways,
+          excludedSubjectGroups,
           durationYears,
           medium,
           overview,
@@ -748,6 +961,9 @@ export function CatalogStudio() {
           facultyName: facultyName ?? '',
           allowedStreamIds,
           pathways: pathways.map((p) => hydratePathwayToBaskets(p, subjectById)),
+          ...(excludedSubjectGroups && excludedSubjectGroups.length > 0
+            ? { excludedSubjectGroups }
+            : {}),
           ...(durationYears ? { durationYears } : {}),
           medium: medium ?? '',
           overview: overview ?? '',
@@ -1681,23 +1897,71 @@ export function CatalogStudio() {
       {activeStep === 'courses' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form
+            ref={courseFormRef}
             onSubmit={handleSaveCourse}
             className="lg:col-span-7 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-5"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-xl font-medium text-[#1C1917]">
                 {editingCourseId ? 'Edit Degree Course' : 'Add Degree Course & Subject Rules'}
               </h2>
-              {editingCourseId && (
+              {editingCourseId ? (
                 <button
                   type="button"
                   onClick={resetCourseForm}
-                  className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                  className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Cancel Edit
                 </button>
+              ) : (
+                clonedFromLabel && (
+                  <button
+                    type="button"
+                    onClick={resetCourseForm}
+                    className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Clear Copied Draft
+                  </button>
+                )
               )}
             </div>
+
+            {!editingCourseId && catalog.courses.length > 0 && (
+              <div className="rounded-lg border border-[#EBE6DF] bg-[#FBF9F5] p-3 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label
+                    htmlFor="copy-existing-course-select"
+                    className="text-xs font-medium text-[#1C1917] shrink-0"
+                  >
+                    Quick Fill from Existing Degree
+                  </label>
+                  <select
+                    id="copy-existing-course-select"
+                    value=""
+                    onChange={(e) => {
+                      const src = catalog.courses.find((c) => c.id === e.target.value);
+                      if (src) cloneCourse(src);
+                    }}
+                    className="w-full sm:w-auto sm:min-w-[260px] max-w-full px-3 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  >
+                    <option value="">Select a degree to copy subjects &amp; details…</option>
+                    {catalog.courses.map((c) => {
+                      const u = universityById.get(c.universityId);
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({u?.shortCode ?? c.universityId} · {c.courseCode})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                {clonedFromLabel && (
+                  <p className="text-[11px] text-[#14532D]">
+                    Loaded template from <span className="font-medium">{clonedFromLabel}</span> — change University &amp; Course Code, then save.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1760,6 +2024,7 @@ export function CatalogStudio() {
                   Course Code *
                 </label>
                 <input
+                  ref={courseCodeInputRef}
                   type="text"
                   required
                   value={courseCode}
@@ -1877,10 +2142,16 @@ export function CatalogStudio() {
               </div>
 
               {coursePathways.map((pathway, pIdx) => {
-                const combos = generateValidCombinationsPreview(pathway, subjectById, 6);
+                const combos = generateValidCombinationsPreview(
+                  pathway,
+                  subjectById,
+                  6,
+                  courseExclusionGroups
+                );
                 const totalCombos = countTotalBasketCombinations(
                   pathway,
-                  allCatalogSubjectIds
+                  allCatalogSubjectIds,
+                  courseExclusionGroups
                 );
                 const subFilter = pathwaySubjectSearch.trim().toLowerCase();
 
@@ -1944,7 +2215,7 @@ export function CatalogStudio() {
                                 >
                                   {isAllMode
                                     ? '(All Subjects · Existing & Future)'
-                                    : `(${poolIds.length} selected · Required ≥ 1)`}
+                                    : `(${poolIds.length}/${FIELD_LIMITS.pathwayBasketMax} selected · Required ≥ 1)`}
                                 </span>
                               </div>
                               {!isAllMode && (
@@ -2066,6 +2337,197 @@ export function CatalogStudio() {
               })}
             </div>
 
+            {/* Mutually Exclusive Subject Groups (Optional) */}
+            <div className="border-t border-[#EBE6DF] pt-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#1C1917]">
+                    Mutually Exclusive Subject Groups ({courseExclusionGroups.length}/
+                    {FIELD_LIMITS.courseExclusionGroupsMax})
+                  </h3>
+                  <p className="text-xs text-[#57534E]">
+                    Optional: prevent combining certain subjects across any baskets (at most 1 subject allowed from each group, e.g. Buddhism &amp; Buddhist Civilization).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={
+                    courseExclusionGroups.length >= FIELD_LIMITS.courseExclusionGroupsMax
+                  }
+                  onClick={() =>
+                    setCourseExclusionGroups((prev) =>
+                      prev.length >= FIELD_LIMITS.courseExclusionGroupsMax
+                        ? prev
+                        : [
+                            ...prev,
+                            {
+                              label: `Exclusion Group ${prev.length + 1}`,
+                              subjectIds: [],
+                            },
+                          ]
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F4F0E8] disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Exclusion Group
+                </button>
+              </div>
+
+              {availableExclusionPresets.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-medium text-[#78716C] mr-1">
+                    Quick presets:
+                  </span>
+                  {availableExclusionPresets.map((preset) => {
+                    const key = [...preset.subjectIds].sort().join('|');
+                    const added = courseExclusionGroups.some(
+                      (g) => [...g.subjectIds].sort().join('|') === key
+                    );
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        disabled={
+                          added ||
+                          courseExclusionGroups.length >=
+                            FIELD_LIMITS.courseExclusionGroupsMax
+                        }
+                        onClick={() => addExclusionPreset(preset)}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                          added
+                            ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0] cursor-default'
+                            : 'bg-[#FBF9F5] text-[#1E3A8A] border-[#D6CEBE] hover:bg-[#F4F0E8] cursor-pointer disabled:opacity-50'
+                        }`}
+                      >
+                        {added ? `✓ ${preset.label}` : `+ ${preset.label}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {courseExclusionGroups.length > 0 && (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={exclusionSubjectSearch}
+                      onChange={(e) => setExclusionSubjectSearch(e.target.value)}
+                      placeholder="Filter subjects inside exclusion groups…"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                    />
+                    {exclusionSubjectSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setExclusionSubjectSearch('')}
+                        aria-label="Clear exclusion subject filter"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {courseExclusionGroups.map((group, gIdx) => {
+                    const term = exclusionSubjectSearch.trim().toLowerCase();
+                    const filteredSubs = catalog.subjects.filter(
+                      (s) =>
+                        !term ||
+                        s.name.toLowerCase().includes(term) ||
+                        s.code.toLowerCase().includes(term) ||
+                        group.subjectIds.includes(s.id)
+                    );
+                    const needsMore = group.subjectIds.length < 2;
+                    return (
+                      <div
+                        key={gIdx}
+                        className={`bg-[#FBF9F5] border rounded-xl p-4 space-y-3 ${
+                          needsMore ? 'border-[#FDE68A]' : 'border-[#EBE6DF]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <input
+                            type="text"
+                            value={group.label}
+                            maxLength={FIELD_LIMITS.exclusionGroupLabelMax}
+                            onChange={(e) =>
+                              setCourseExclusionGroups((prev) =>
+                                prev.map((item, i) =>
+                                  i === gIdx ? { ...item, label: e.target.value } : item
+                                )
+                              )
+                            }
+                            placeholder="Rule label (e.g. Buddhism / Buddhist Civilization)"
+                            className="flex-1 min-w-[180px] px-3 py-1.5 text-xs bg-white border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                          />
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span
+                              className={`font-mono-tabular text-[11px] ${
+                                needsMore ? 'text-[#B45309]' : 'text-[#14532D]'
+                              }`}
+                            >
+                              {group.subjectIds.length}/{FIELD_LIMITS.exclusionGroupSubjectsMax}{' '}
+                              selected (min 2)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCourseExclusionGroups((prev) =>
+                                  prev.filter((_, i) => i !== gIdx)
+                                )
+                              }
+                              className="text-xs text-[#991B1B] hover:underline cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+
+                        {group.subjectIds.length > 0 && (
+                          <p className="text-[11px] text-[#57534E]">
+                            Cannot combine:{' '}
+                            <span className="font-medium text-[#1C1917]">
+                              {group.subjectIds
+                                .map((id) => subjectById.get(id)?.name ?? id)
+                                .join(' · ')}
+                            </span>
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto bg-white border border-[#EBE6DF] rounded-lg p-2.5">
+                          {filteredSubs.length === 0 ? (
+                            <p className="text-xs text-[#78716C] py-1">
+                              No subjects match "{exclusionSubjectSearch}".
+                            </p>
+                          ) : (
+                            filteredSubs.map((sub) => {
+                              const active = group.subjectIds.includes(sub.id);
+                              return (
+                                <button
+                                  key={sub.id}
+                                  type="button"
+                                  onClick={() => toggleExclusionGroupSubject(gIdx, sub.id)}
+                                  className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
+                                      : 'bg-[#FBF9F5] text-[#1C1917] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                                  }`}
+                                >
+                                  {sub.name}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Optional Stage 2 Profile Fields */}
             <details className="border-t border-[#EBE6DF] pt-4">
               <summary className="text-xs font-medium text-[#57534E] cursor-pointer hover:text-[#1C1917]">
@@ -2115,15 +2577,29 @@ export function CatalogStudio() {
               </div>
             </details>
 
-            <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={coursePublished}
-                onChange={(e) => setCoursePublished(e.target.checked)}
-                className="rounded border-[#D6CEBE] text-[#1E3A8A]"
-              />
-              Published (visible to students)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={coursePublished}
+                  onChange={(e) => setCoursePublished(e.target.checked)}
+                  className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                />
+                Published (visible to students)
+              </label>
+
+              {!editingCourseId && (
+                <label className="flex items-center gap-2 text-xs text-[#57534E] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={keepCourseDraftAfterSave}
+                    onChange={(e) => setKeepCourseDraftAfterSave(e.target.checked)}
+                    className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                  />
+                  Keep details after saving for next university
+                </label>
+              )}
+            </div>
 
             <button
               type="submit"
@@ -2238,6 +2714,15 @@ export function CatalogStudio() {
                         </p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => cloneCourse(course)}
+                          title="Copy details to add for another university"
+                          aria-label={`Duplicate ${course.name}`}
+                          className="p-2 text-[#57534E] hover:text-[#1E3A8A] cursor-pointer"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => editCourse(course)}

@@ -26,6 +26,7 @@ import {
   isSubjectBasketId,
   normalizeSubjectBaskets,
   sortBasketIds,
+  SubjectExclusionGroup,
   University,
 } from '../types/catalog';
 import { hydratePathwayToBaskets } from './eligibility';
@@ -109,10 +110,32 @@ function buildValidatedPathways(
   });
 }
 
+function buildValidatedExclusionGroups(
+  rawGroups: SubjectExclusionGroup[] | undefined
+): SubjectExclusionGroup[] {
+  if (!rawGroups || rawGroups.length === 0) return [];
+  const sliced = rawGroups.slice(0, FIELD_LIMITS.courseExclusionGroupsMax);
+  return sliced.map((raw, idx) => {
+    const label =
+      trimTo(raw.label, FIELD_LIMITS.exclusionGroupLabelMax) ||
+      `Exclusion Group ${idx + 1}`;
+    const subjectIds = normalizeIdList(
+      raw.subjectIds,
+      FIELD_LIMITS.exclusionGroupSubjectsMax
+    );
+    if (subjectIds.length < 2) {
+      throw new Error(
+        `Mutually exclusive group ${idx + 1} ("${label}") must include at least 2 subjects.`
+      );
+    }
+    return { label, subjectIds };
+  });
+}
+
 const STREAM_KEYS = ['id', 'name', 'code', 'description', 'sortOrder', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
 const SUBJECT_KEYS = ['id', 'name', 'code', 'baskets', 'basket', 'streamIds', 'isCommon', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
 const UNIVERSITY_KEYS = ['id', 'name', 'shortCode', 'city', 'province', 'type', 'faculties', 'website', 'notes', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
-const COURSE_KEYS = ['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
+const COURSE_KEYS = ['id', 'name', 'courseCode', 'universityId', 'facultyName', 'allowedStreamIds', 'pathways', 'excludedSubjectGroups', 'durationYears', 'medium', 'overview', 'isPublished', 'createdBy', 'createdAt', 'updatedAt'];
 
 function isTimestampLike(val: unknown): boolean {
   return Boolean(
@@ -390,6 +413,7 @@ export async function saveCourse(
   }
 
   const pathways = buildValidatedPathways(input.pathways);
+  const excludedSubjectGroups = buildValidatedExclusionGroups(input.excludedSubjectGroups);
   const allowedStreamIds = normalizeIdList(input.allowedStreamIds, FIELD_LIMITS.courseStreamsMax);
 
   const payload: Record<string, unknown> = {
@@ -404,6 +428,10 @@ export async function saveCourse(
     overview: trimTo(input.overview, FIELD_LIMITS.overviewMax),
     isPublished: Boolean(input.isPublished),
   };
+
+  if (excludedSubjectGroups.length > 0) {
+    payload.excludedSubjectGroups = excludedSubjectGroups;
+  }
 
   if (typeof input.durationYears === 'number' && input.durationYears >= 1 && input.durationYears <= 10) {
     payload.durationYears = input.durationYears;
@@ -511,6 +539,7 @@ export async function importCatalogBundle(
     const id = assertValidId(c.id, 'Course');
     const universityId = assertValidId(c.universityId, 'University');
     const pathways = buildValidatedPathways(c.pathways, subjectMap);
+    const excludedSubjectGroups = buildValidatedExclusionGroups(c.excludedSubjectGroups);
     const courseData: Record<string, unknown> = {
       id,
       name: trimTo(c.name, FIELD_LIMITS.courseNameMax),
@@ -526,6 +555,9 @@ export async function importCatalogBundle(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (excludedSubjectGroups.length > 0) {
+      courseData.excludedSubjectGroups = excludedSubjectGroups;
+    }
     if (typeof c.durationYears === 'number' && c.durationYears >= 1 && c.durationYears <= 10) {
       courseData.durationYears = c.durationYears;
     }

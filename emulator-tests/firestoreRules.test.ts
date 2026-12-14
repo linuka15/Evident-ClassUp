@@ -291,6 +291,91 @@ describe('Firestore Emulator Security Rules Tests', () => {
       })
     );
 
+    const hundredIds = Array.from({ length: 100 }, (_, i) => `sub-${i + 1}`);
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'courses', 'uom-100-subjects'), {
+        ...buildValidCourse('uom-100-subjects', 'uom', ADMIN_UID),
+        pathways: [
+          {
+            label: '100 Subjects Pathway',
+            streamIds: ['physical-science'],
+            basket1SubjectIds: hundredIds,
+            basket2SubjectIds: hundredIds,
+            basket3SubjectIds: hundredIds,
+          },
+        ],
+      })
+    );
+
+    await assertFails(
+      setDoc(doc(adminDb, 'courses', 'uom-101-subjects'), {
+        ...buildValidCourse('uom-101-subjects', 'uom', ADMIN_UID),
+        pathways: [
+          {
+            label: '101 Subjects Pathway',
+            streamIds: ['physical-science'],
+            basket1SubjectIds: [...hundredIds, 'sub-101'],
+            basket2SubjectIds: hundredIds,
+            basket3SubjectIds: hundredIds,
+          },
+        ],
+      })
+    );
+
+    await assertSucceeds(
+      setDoc(doc(adminDb, 'courses', 'uoc-llb-exclusions'), {
+        ...buildValidCourse('uoc-llb-exclusions', 'uom', ADMIN_UID),
+        excludedSubjectGroups: [
+          {
+            label: 'Mathematics / Combined Mathematics',
+            subjectIds: ['mathematics', 'combined-mathematics'],
+          },
+        ],
+      })
+    );
+
+    await assertSucceeds(
+      updateDoc(doc(adminDb, 'courses', 'uoc-llb-exclusions'), {
+        excludedSubjectGroups: [
+          {
+            label: 'Mathematics / Combined Mathematics',
+            subjectIds: ['mathematics', 'combined-mathematics'],
+          },
+          {
+            label: 'Buddhism / Buddhist Civilization',
+            subjectIds: ['buddhism', 'buddhist-civilization'],
+          },
+          {
+            label: 'Christianity / Christian Civilization',
+            subjectIds: ['christianity', 'christian-civilization'],
+          },
+          {
+            label: 'Islam / Islamic Civilization',
+            subjectIds: ['islam', 'islamic-civilization'],
+          },
+          {
+            label: 'Hinduism / Hindu Civilization',
+            subjectIds: ['hinduism', 'hindu-civilization'],
+          },
+        ],
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    await assertFails(
+      setDoc(doc(adminDb, 'courses', 'uoc-llb-bad-exclusion'), {
+        ...buildValidCourse('uoc-llb-bad-exclusion', 'uom', ADMIN_UID),
+        excludedSubjectGroups: [
+          {
+            label: 'Only One Subject',
+            subjectIds: ['buddhism'],
+          },
+        ],
+      })
+    );
+
+    await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uoc-llb-exclusions')));
+    await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-100-subjects')));
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'kln-mit-8-pathways')));
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-wildcard')));
     await assertSucceeds(deleteDoc(doc(adminDb, 'courses', 'uom-cs')));
