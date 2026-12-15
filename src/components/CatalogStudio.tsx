@@ -1104,44 +1104,44 @@ export function CatalogStudio() {
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Studio Header */}
-      <div className="border-b border-[#EBE6DF] pb-6 mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+      <div className="border-b border-[#243044] pb-6 mb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-widest text-[#57534E] mb-2">
+          <p className="text-xs font-medium tracking-wider text-[#94A3B8] mb-2">
             Step-by-Step Catalog Builder
           </p>
-          <h1 className="font-display text-3xl font-semibold text-[#1C1917]">
+          <h1 className="font-display text-3xl font-semibold text-[#F1F5F9]">
             Catalog Studio
           </h1>
-          <p className="text-sm text-[#57534E] mt-1.5 max-w-2xl">
+          <p className="text-sm text-[#94A3B8] mt-1.5 max-w-2xl">
             Add A/L streams and subjects first, register Sri Lankan universities, then attach degree programs with their valid 3-subject combinations—or import your entire dataset in Step 05.
           </p>
         </div>
 
         {/* Auth Status */}
-        <div className="bg-white border border-[#EBE6DF] rounded-xl px-4 py-3 flex items-center justify-between gap-4 shrink-0">
+        <div className="bg-[#131A26] border border-[#243044] rounded-xl px-4 py-3 flex items-center justify-between gap-4 shrink-0">
           {user && isAdmin ? (
             <div className="text-xs">
-              <p className="font-medium text-[#14532D]">Curator Access Active</p>
-              <p className="text-[#57534E]">{user.email}</p>
+              <p className="font-medium text-[#4ADE80]">Curator Access Active</p>
+              <p className="text-[#94A3B8]">{user.email}</p>
             </div>
           ) : user && !isAdmin ? (
             <div className="text-xs">
-              <p className="font-medium text-[#B45309]">Read-Only Session</p>
-              <p className="text-[#57534E]">
+              <p className="font-medium text-[#FBBF24]">Read-Only Session</p>
+              <p className="text-[#94A3B8]">
                 Signed in as {user.email} (Curator privileges required to publish)
               </p>
             </div>
           ) : (
             <div className="flex items-center gap-4">
               <div className="text-xs">
-                <p className="font-medium text-[#1C1917]">Curator Sign-In Required to Save</p>
-                <p className="text-[#57534E]">Sign in with Google to write to Firestore</p>
+                <p className="font-medium text-[#F1F5F9]">Curator Sign-In Required to Save</p>
+                <p className="text-[#94A3B8]">Sign in with Google to write to Firestore</p>
               </div>
               <button
                 type="button"
                 disabled={signingIn}
                 onClick={() => signInAsCurator()}
-                className="px-3.5 py-2 text-xs font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-2 text-xs font-medium bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] cursor-pointer whitespace-nowrap"
               >
                 {signingIn ? 'Signing In…' : 'Sign In'}
               </button>
@@ -1164,13 +1164,13 @@ export function CatalogStudio() {
               }}
               className={`px-4 py-2.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
-                  ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                  : 'bg-white text-[#57534E] border-[#EBE6DF] hover:border-[#D6CEBE] hover:text-[#1C1917]'
+                  ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                  : 'bg-[#131A26] text-[#94A3B8] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
               }`}
             >
               <span
                 className={`font-mono-tabular ${
-                  isActive ? 'text-white/80' : 'text-[#78716C]'
+                  isActive ? 'text-white/80' : 'text-[#64748B]'
                 }`}
               >
                 {step.num}
@@ -1185,15 +1185,15 @@ export function CatalogStudio() {
         <div
           className={`mb-6 px-4 py-3 rounded-lg border text-sm flex items-center justify-between gap-4 ${
             notice.type === 'success'
-              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              ? 'bg-[#052E16]/70 border-[#166534] text-[#86EFAC]'
+              : 'bg-[#450A0A]/60 border-[#991B1B] text-[#FCA5A5]'
           }`}
         >
           <span>{notice.text}</span>
           <button
             type="button"
             onClick={() => setNotice(null)}
-            className="text-xs underline cursor-pointer"
+            className="text-xs underline cursor-pointer shrink-0"
           >
             Dismiss
           </button>
@@ -1205,17 +1205,17 @@ export function CatalogStudio() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form
             onSubmit={handleSaveStream}
-            className="lg:col-span-5 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-4"
+            className="lg:col-span-5 bg-[#131A26] border border-[#243044] rounded-xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl font-medium text-[#1C1917]">
+              <h2 className="font-display text-xl font-medium text-[#F1F5F9]">
                 {editingStreamId ? 'Edit Stream' : 'Add A/L Stream'}
               </h2>
               {editingStreamId && (
                 <button
                   type="button"
                   onClick={resetStreamForm}
-                  className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                  className="text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                 >
                   Cancel Edit
                 </button>
@@ -1223,7 +1223,7 @@ export function CatalogStudio() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Stream Name *
               </label>
               <input
@@ -1232,13 +1232,13 @@ export function CatalogStudio() {
                 value={streamName}
                 onChange={(e) => setStreamName(e.target.value)}
                 placeholder="e.g. Physical Science"
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Short Code *
                 </label>
                 <input
@@ -1247,25 +1247,25 @@ export function CatalogStudio() {
                   value={streamCode}
                   onChange={(e) => setStreamCode(e.target.value)}
                   placeholder="e.g. PHY"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Sort Order
                 </label>
                 <input
                   type="number"
                   value={streamOrder}
                   onChange={(e) => setStreamOrder(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
             </div>
 
             {!editingStreamId && (
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Document ID (optional, auto-generated)
                 </label>
                 <input
@@ -1273,13 +1273,13 @@ export function CatalogStudio() {
                   value={streamIdInput}
                   onChange={(e) => setStreamIdInput(e.target.value)}
                   placeholder={slugifyId(streamName || 'physical-science')}
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Description
               </label>
               <textarea
@@ -1287,16 +1287,16 @@ export function CatalogStudio() {
                 value={streamDesc}
                 onChange={(e) => setStreamDesc(e.target.value)}
                 placeholder="Brief summary of core subjects in this stream"
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
               <input
                 type="checkbox"
                 checked={streamPublished}
                 onChange={(e) => setStreamPublished(e.target.checked)}
-                className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                className="rounded border-[#334155] bg-[#0F1520] text-[#3B82F6]"
               />
               Published (visible to students)
             </label>
@@ -1304,39 +1304,39 @@ export function CatalogStudio() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 text-sm font-medium bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] disabled:opacity-60 cursor-pointer transition-colors"
             >
               {busy ? 'Saving…' : editingStreamId ? 'Update Stream' : 'Add Stream'}
             </button>
           </form>
 
-          <div className="lg:col-span-7 bg-white border border-[#EBE6DF] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EBE6DF] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
+          <div className="lg:col-span-7 bg-[#131A26] border border-[#243044] rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#243044] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#F1F5F9]">
                 Configured Streams ({catalog.streams.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveStep('subjects')}
-                className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
+                className="text-xs font-medium text-[#60A5FA] hover:underline cursor-pointer"
               >
                 Next: A/L Subjects →
               </button>
             </div>
-            <div className="divide-y divide-[#EBE6DF]">
+            <div className="divide-y divide-[#243044]">
               {catalog.streams.length === 0 ? (
-                <p className="p-8 text-sm text-[#57534E] text-center">
+                <p className="p-8 text-sm text-[#94A3B8] text-center">
                   No streams added yet. Create your first A/L stream on the left or use Step 05 Bulk Import.
                 </p>
               ) : (
                 catalog.streams.map((st) => (
                   <div
                     key={st.id}
-                    className="px-6 py-4 flex items-center justify-between gap-4"
+                    className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-[#192233]/50 transition-colors"
                   >
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-[#57534E] mb-0.5">
-                        <span className="font-mono-tabular font-medium text-[#1C1917]">
+                      <div className="flex items-center gap-2 text-xs text-[#94A3B8] mb-0.5">
+                        <span className="font-mono-tabular font-medium text-[#F1F5F9]">
                           {st.code}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -1344,13 +1344,13 @@ export function CatalogStudio() {
                         {!st.isPublished && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-[#B45309]">Draft</span>
+                            <span className="text-[#FBBF24]">Draft</span>
                           </>
                         )}
                       </div>
-                      <p className="text-sm font-medium text-[#1C1917]">{st.name}</p>
+                      <p className="text-sm font-medium text-[#F1F5F9]">{st.name}</p>
                       {st.description && (
-                        <p className="text-xs text-[#57534E] mt-0.5">{st.description}</p>
+                        <p className="text-xs text-[#94A3B8] mt-0.5">{st.description}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -1358,7 +1358,7 @@ export function CatalogStudio() {
                         type="button"
                         onClick={() => editStream(st)}
                         aria-label={`Edit ${st.name}`}
-                        className="p-2 text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                        className="p-2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -1366,7 +1366,7 @@ export function CatalogStudio() {
                         type="button"
                         onClick={() => deleteStream(st)}
                         aria-label={`Delete ${st.name}`}
-                        className="p-2 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                        className="p-2 text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1384,17 +1384,17 @@ export function CatalogStudio() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form
             onSubmit={handleSaveSubject}
-            className="lg:col-span-5 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-4"
+            className="lg:col-span-5 bg-[#131A26] border border-[#243044] rounded-xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl font-medium text-[#1C1917]">
+              <h2 className="font-display text-xl font-medium text-[#F1F5F9]">
                 {editingSubjectId ? 'Edit A/L Subject' : 'Add A/L Subject'}
               </h2>
               {editingSubjectId && (
                 <button
                   type="button"
                   onClick={resetSubjectForm}
-                  className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                  className="text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                 >
                   Cancel Edit
                 </button>
@@ -1402,7 +1402,7 @@ export function CatalogStudio() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Subject Name *
               </label>
               <input
@@ -1411,13 +1411,13 @@ export function CatalogStudio() {
                 value={subjectName}
                 onChange={(e) => setSubjectName(e.target.value)}
                 placeholder="e.g. Combined Mathematics"
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Subject Code *
                 </label>
                 <input
@@ -1426,12 +1426,12 @@ export function CatalogStudio() {
                   value={subjectCode}
                   onChange={(e) => setSubjectCode(e.target.value)}
                   placeholder="e.g. 01"
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
               {!editingSubjectId && (
                 <div>
-                  <label className="block text-xs font-medium text-[#57534E] mb-1">
+                  <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                     Document ID
                   </label>
                   <input
@@ -1439,7 +1439,7 @@ export function CatalogStudio() {
                     value={subjectIdInput}
                     onChange={(e) => setSubjectIdInput(e.target.value)}
                     placeholder={slugifyId(subjectName || 'combined-mathematics')}
-                    className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                    className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                   />
                 </div>
               )}
@@ -1447,10 +1447,10 @@ export function CatalogStudio() {
 
             {/* Multi-Basket Selector (1 to 3 baskets) */}
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Assigned Baskets * (1 or more)
               </label>
-              <p className="text-[11px] text-[#78716C] mb-2">
+              <p className="text-[11px] text-[#94A3B8] mb-2">
                 Select one or more Baskets this subject belongs to. Students can only select a multi-basket subject once across their 3 picks.
               </p>
               <div className="grid grid-cols-3 gap-2">
@@ -1463,8 +1463,8 @@ export function CatalogStudio() {
                       onClick={() => toggleSubjectBasket(b.id)}
                       className={`px-3 py-2 text-xs font-medium rounded-lg border text-center cursor-pointer transition-colors ${
                         selected
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                          : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-[#0F1520] text-[#94A3B8] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                       }`}
                     >
                       {b.label} {selected ? '✓' : ''}
@@ -1475,11 +1475,11 @@ export function CatalogStudio() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-2">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-2">
                 Belongs to Streams
               </label>
               {catalog.streams.length === 0 ? (
-                <p className="text-xs text-[#57534E]">
+                <p className="text-xs text-[#94A3B8]">
                   No streams defined yet. You can still save and link streams later.
                 </p>
               ) : (
@@ -1499,8 +1499,8 @@ export function CatalogStudio() {
                         }
                         className={`px-2.5 py-1.5 text-xs rounded-lg border cursor-pointer transition-colors ${
                           checked
-                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                            : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF]'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-[#0F1520] text-[#94A3B8] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                         }`}
                       >
                         {st.name}
@@ -1514,21 +1514,21 @@ export function CatalogStudio() {
             {/* Cannot Combine With (Subject-Level Mutual Exclusions) */}
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-xs font-medium text-[#57534E]">
+                <label className="block text-xs font-medium text-[#94A3B8]">
                   Cannot combine with (Optional)
                 </label>
-                <span className="font-mono-tabular text-[11px] text-[#57534E]">
+                <span className="font-mono-tabular text-[11px] text-[#94A3B8]">
                   {subjectConflictIds.length}/{FIELD_LIMITS.subjectConflictsMax} selected
                 </span>
               </div>
-              <p className="text-[11px] text-[#78716C] mb-2">
+              <p className="text-[11px] text-[#94A3B8] mb-2">
                 Select subjects that cannot be taken together with this subject across baskets (e.g. Buddhism ↔ Buddhist Civilization). Syncs automatically on both subjects.
               </p>
 
               {subjectConflictIds.length > 0 && (
-                <p className="text-[11px] text-[#57534E] mb-2">
+                <p className="text-[11px] text-[#94A3B8] mb-2">
                   Conflicts with:{' '}
-                  <span className="font-medium text-[#1C1917]">
+                  <span className="font-medium text-[#FBBF24]">
                     {subjectConflictIds
                       .map((cId) => subjectById.get(cId)?.name ?? cId)
                       .join(' · ')}
@@ -1537,32 +1537,32 @@ export function CatalogStudio() {
               )}
 
               {catalog.subjects.filter((s) => s.id !== editingSubjectId).length === 0 ? (
-                <p className="text-xs text-[#57534E]">
+                <p className="text-xs text-[#94A3B8]">
                   Add more subjects first to link conflicting pairs.
                 </p>
               ) : (
                 <div className="space-y-2">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={subjectConflictSearch}
                       onChange={(e) => setSubjectConflictSearch(e.target.value)}
                       placeholder="Filter subjects to mark as conflicting…"
-                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                     />
                     {subjectConflictSearch && (
                       <button
                         type="button"
                         onClick={() => setSubjectConflictSearch('')}
                         aria-label="Clear conflicting subject filter"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg p-2.5">
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto bg-[#0F1520] border border-[#243044] rounded-lg p-2.5">
                     {catalog.subjects
                       .filter((s) => {
                         if (s.id === editingSubjectId) return false;
@@ -1583,8 +1583,8 @@ export function CatalogStudio() {
                             onClick={() => toggleSubjectConflict(otherSub.id)}
                             className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
                               checked
-                                ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                : 'bg-white text-[#1C1917] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                                ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                                : 'bg-[#131A26] text-[#CBD5E1] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                             }`}
                           >
                             {otherSub.name}
@@ -1597,21 +1597,21 @@ export function CatalogStudio() {
             </div>
 
             <div className="space-y-2 pt-1">
-              <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={subjectCommon}
                   onChange={(e) => setSubjectCommon(e.target.checked)}
-                  className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                  className="rounded border-[#334155] bg-[#0F1520] text-[#3B82F6]"
                 />
                 Cross-stream / common subject (e.g. ICT)
               </label>
-              <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={subjectPublished}
                   onChange={(e) => setSubjectPublished(e.target.checked)}
-                  className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                  className="rounded border-[#334155] bg-[#0F1520] text-[#3B82F6]"
                 />
                 Published (visible to students)
               </label>
@@ -1620,22 +1620,22 @@ export function CatalogStudio() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 text-sm font-medium bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] disabled:opacity-60 cursor-pointer transition-colors"
             >
               {busy ? 'Saving…' : editingSubjectId ? 'Update Subject' : 'Add Subject'}
             </button>
           </form>
 
-          <div className="lg:col-span-7 bg-white border border-[#EBE6DF] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EBE6DF] space-y-3">
+          <div className="lg:col-span-7 bg-[#131A26] border border-[#243044] rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#243044] space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#1C1917]">
+                <h3 className="text-sm font-semibold text-[#F1F5F9]">
                   Configured Subjects ({filteredAdminSubjects.length} / {catalog.subjects.length})
                 </h3>
                 <button
                   type="button"
                   onClick={() => setActiveStep('universities')}
-                  className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
+                  className="text-xs font-medium text-[#60A5FA] hover:underline cursor-pointer"
                 >
                   Next: Universities →
                 </button>
@@ -1643,7 +1643,7 @@ export function CatalogStudio() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[180px]">
-                  <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={adminSubjectSearch}
@@ -1656,21 +1656,21 @@ export function CatalogStudio() {
                       setAdminSubjectSuggestionsOpen(true);
                     }}
                     placeholder="Type subject name for suggestions…"
-                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                   />
                   {adminSubjectSearch && (
                     <button
                       type="button"
                       onClick={() => setAdminSubjectSearch('')}
                       aria-label="Clear subject filter"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
                   )}
 
                   {adminSubjectSuggestionsOpen && adminSubjectSuggestions.length > 0 && (
-                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-[#D6CEBE] rounded-lg shadow-lg max-h-48 overflow-y-auto divide-y divide-[#EBE6DF]">
+                    <div className="absolute z-20 left-0 right-0 mt-1 bg-[#161F30] border border-[#334155] rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-[#243044]">
                       {adminSubjectSuggestions.map((sub) => (
                         <button
                           key={sub.id}
@@ -1681,10 +1681,10 @@ export function CatalogStudio() {
                             setAdminSubjectSearch(sub.name);
                             setAdminSubjectSuggestionsOpen(false);
                           }}
-                          className="w-full px-3 py-2 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between cursor-pointer"
+                          className="w-full px-3 py-2 text-left text-xs hover:bg-[#1E293B] flex items-center justify-between cursor-pointer"
                         >
-                          <span className="font-medium text-[#1C1917]">{sub.name}</span>
-                          <span className="text-[#57534E] font-mono-tabular">
+                          <span className="font-medium text-[#F1F5F9]">{sub.name}</span>
+                          <span className="text-[#94A3B8] font-mono-tabular">
                             {sub.code} · {formatSubjectBaskets(sub.baskets)}
                           </span>
                         </button>
@@ -1697,10 +1697,10 @@ export function CatalogStudio() {
                   <button
                     type="button"
                     onClick={() => setAdminSubjectBasketFilter('all')}
-                    className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                    className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
                       adminSubjectBasketFilter === 'all'
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                        : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF]'
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-[#0F1520] text-[#94A3B8] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                     }`}
                   >
                     All
@@ -1710,10 +1710,10 @@ export function CatalogStudio() {
                       key={b.id}
                       type="button"
                       onClick={() => setAdminSubjectBasketFilter(b.id)}
-                      className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                      className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
                         adminSubjectBasketFilter === b.id
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                          : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF]'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-[#0F1520] text-[#94A3B8] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                       }`}
                     >
                       {b.shortLabel}
@@ -1722,9 +1722,9 @@ export function CatalogStudio() {
                 </div>
               </div>
             </div>
-            <div className="divide-y divide-[#EBE6DF] max-h-[600px] overflow-y-auto">
+            <div className="divide-y divide-[#243044] max-h-[600px] overflow-y-auto">
               {filteredAdminSubjects.length === 0 ? (
-                <p className="p-8 text-sm text-[#57534E] text-center">
+                <p className="p-8 text-sm text-[#94A3B8] text-center">
                   No A/L subjects match this filter.
                 </p>
               ) : (
@@ -1736,15 +1736,15 @@ export function CatalogStudio() {
                   return (
                     <div
                       key={sub.id}
-                      className="px-6 py-3.5 flex items-center justify-between gap-4"
+                      className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-[#192233]/50 transition-colors"
                     >
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                          <span className="font-mono-tabular font-medium text-[#1C1917]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
+                          <span className="font-mono-tabular font-medium text-[#F1F5F9]">
                             {sub.code}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-[#1E3A8A]">
+                          <span className="font-semibold text-[#60A5FA]">
                             {formatSubjectBaskets(sub.baskets)}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -1756,9 +1756,9 @@ export function CatalogStudio() {
                             </>
                           )}
                         </div>
-                        <p className="text-sm font-medium text-[#1C1917]">{sub.name}</p>
+                        <p className="text-sm font-medium text-[#F1F5F9]">{sub.name}</p>
                         {symmetricConflictIds.length > 0 && (
-                          <p className="text-xs text-[#B45309] mt-0.5">
+                          <p className="text-xs text-[#FBBF24] mt-0.5">
                             Cannot combine with:{' '}
                             {symmetricConflictIds
                               .map((cId) => subjectById.get(cId)?.name ?? cId)
@@ -1771,7 +1771,7 @@ export function CatalogStudio() {
                         type="button"
                         onClick={() => editSubject(sub)}
                         aria-label={`Edit ${sub.name}`}
-                        className="p-2 text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                        className="p-2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -1779,7 +1779,7 @@ export function CatalogStudio() {
                         type="button"
                         onClick={() => deleteSubject(sub)}
                         aria-label={`Delete ${sub.name}`}
-                        className="p-2 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                        className="p-2 text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1798,17 +1798,17 @@ export function CatalogStudio() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <form
             onSubmit={handleSaveUniversity}
-            className="lg:col-span-5 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-4"
+            className="lg:col-span-5 bg-[#131A26] border border-[#243044] rounded-xl p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl font-medium text-[#1C1917]">
+              <h2 className="font-display text-xl font-medium text-[#F1F5F9]">
                 {editingUniId ? 'Edit University' : 'Add University'}
               </h2>
               {editingUniId && (
                 <button
                   type="button"
                   onClick={resetUniForm}
-                  className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                  className="text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                 >
                   Cancel Edit
                 </button>
@@ -1816,7 +1816,7 @@ export function CatalogStudio() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 University Name *
               </label>
               <input
@@ -1825,13 +1825,13 @@ export function CatalogStudio() {
                 value={uniName}
                 onChange={(e) => setUniName(e.target.value)}
                 placeholder="e.g. University of Peradeniya"
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Short Code *
                 </label>
                 <input
@@ -1840,17 +1840,17 @@ export function CatalogStudio() {
                   value={uniCode}
                   onChange={(e) => setUniCode(e.target.value)}
                   placeholder="e.g. UOP"
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Institution Type *
                 </label>
                 <select
                   value={uniType}
                   onChange={(e) => setUniType(e.target.value as UniversityType)}
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 >
                   {UNIVERSITY_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -1863,7 +1863,7 @@ export function CatalogStudio() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   City *
                 </label>
                 <input
@@ -1872,11 +1872,11 @@ export function CatalogStudio() {
                   value={uniCity}
                   onChange={(e) => setUniCity(e.target.value)}
                   placeholder="e.g. Kandy"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Province
                 </label>
                 <input
@@ -1884,14 +1884,14 @@ export function CatalogStudio() {
                   value={uniProvince}
                   onChange={(e) => setUniProvince(e.target.value)}
                   placeholder="e.g. Central Province"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
             </div>
 
             {!editingUniId && (
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Document ID (optional, auto-generated)
                 </label>
                 <input
@@ -1899,13 +1899,13 @@ export function CatalogStudio() {
                   value={uniIdInput}
                   onChange={(e) => setUniIdInput(e.target.value)}
                   placeholder={slugifyId(uniCode || uniName || 'uop')}
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Faculties (one per line or comma-separated)
               </label>
               <textarea
@@ -1913,12 +1913,12 @@ export function CatalogStudio() {
                 value={uniFacultiesText}
                 onChange={(e) => setUniFacultiesText(e.target.value)}
                 placeholder={'Faculty of Engineering\nFaculty of Medicine\nFaculty of Science'}
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Website URL
               </label>
               <input
@@ -1926,12 +1926,12 @@ export function CatalogStudio() {
                 value={uniWebsite}
                 onChange={(e) => setUniWebsite(e.target.value)}
                 placeholder="https://pdn.ac.lk"
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-1">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                 Notes
               </label>
               <textarea
@@ -1939,16 +1939,16 @@ export function CatalogStudio() {
                 value={uniNotes}
                 onChange={(e) => setUniNotes(e.target.value)}
                 placeholder="Optional institutional summary"
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
               <input
                 type="checkbox"
                 checked={uniPublished}
                 onChange={(e) => setUniPublished(e.target.checked)}
-                className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                className="rounded border-[#334155] bg-[#0F1520] text-[#3B82F6]"
               />
               Published (visible to students)
             </label>
@@ -1956,39 +1956,39 @@ export function CatalogStudio() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 text-sm font-medium bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] disabled:opacity-60 cursor-pointer transition-colors"
             >
               {busy ? 'Saving…' : editingUniId ? 'Update University' : 'Add University'}
             </button>
           </form>
 
-          <div className="lg:col-span-7 bg-white border border-[#EBE6DF] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EBE6DF] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
+          <div className="lg:col-span-7 bg-[#131A26] border border-[#243044] rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#243044] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#F1F5F9]">
                 Registered Universities ({catalog.universities.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveStep('courses')}
-                className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
+                className="text-xs font-medium text-[#60A5FA] hover:underline cursor-pointer"
               >
                 Next: Degree Courses →
               </button>
             </div>
-            <div className="divide-y divide-[#EBE6DF] max-h-[640px] overflow-y-auto">
+            <div className="divide-y divide-[#243044] max-h-[640px] overflow-y-auto">
               {catalog.universities.length === 0 ? (
-                <p className="p-8 text-sm text-[#57534E] text-center">
+                <p className="p-8 text-sm text-[#94A3B8] text-center">
                   No universities added yet.
                 </p>
               ) : (
                 catalog.universities.map((uni) => (
                   <div
                     key={uni.id}
-                    className="px-6 py-4 flex items-start justify-between gap-4"
+                    className="px-6 py-4 flex items-start justify-between gap-4 hover:bg-[#192233]/50 transition-colors"
                   >
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-[#57534E] mb-0.5">
-                        <span className="font-mono-tabular font-medium text-[#1C1917]">
+                      <div className="flex items-center gap-2 text-xs text-[#94A3B8] mb-0.5">
+                        <span className="font-mono-tabular font-medium text-[#F1F5F9]">
                           {uni.shortCode}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -1996,9 +1996,9 @@ export function CatalogStudio() {
                         <span aria-hidden="true">·</span>
                         <span>{uni.city}</span>
                       </div>
-                      <p className="text-sm font-medium text-[#1C1917]">{uni.name}</p>
+                      <p className="text-sm font-medium text-[#F1F5F9]">{uni.name}</p>
                       {uni.faculties.length > 0 && (
-                        <p className="text-xs text-[#57534E] mt-1">
+                        <p className="text-xs text-[#94A3B8] mt-1">
                           {uni.faculties.length} faculties: {uni.faculties.join(' · ')}
                         </p>
                       )}
@@ -2008,7 +2008,7 @@ export function CatalogStudio() {
                         type="button"
                         onClick={() => editUniversity(uni)}
                         aria-label={`Edit ${uni.name}`}
-                        className="p-2 text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                        className="p-2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -2016,7 +2016,7 @@ export function CatalogStudio() {
                         type="button"
                         onClick={() => deleteUniversity(uni)}
                         aria-label={`Delete ${uni.name}`}
-                        className="p-2 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                        className="p-2 text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -2035,17 +2035,17 @@ export function CatalogStudio() {
           <form
             ref={courseFormRef}
             onSubmit={handleSaveCourse}
-            className="lg:col-span-7 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-5"
+            className="lg:col-span-7 bg-[#131A26] border border-[#243044] rounded-xl p-6 space-y-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-xl font-medium text-[#1C1917]">
+              <h2 className="font-display text-xl font-medium text-[#F1F5F9]">
                 {editingCourseId ? 'Edit Degree Course' : 'Add Degree Course & Subject Rules'}
               </h2>
               {editingCourseId ? (
                 <button
                   type="button"
                   onClick={resetCourseForm}
-                  className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
+                  className="text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Cancel Edit
                 </button>
@@ -2054,7 +2054,7 @@ export function CatalogStudio() {
                   <button
                     type="button"
                     onClick={resetCourseForm}
-                    className="text-xs text-[#57534E] hover:text-[#1C1917] cursor-pointer whitespace-nowrap shrink-0"
+                    className="text-xs text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Clear Copied Draft
                   </button>
@@ -2063,11 +2063,11 @@ export function CatalogStudio() {
             </div>
 
             {!editingCourseId && catalog.courses.length > 0 && (
-              <div className="rounded-lg border border-[#EBE6DF] bg-[#FBF9F5] p-3 space-y-2">
+              <div className="rounded-lg border border-[#243044] bg-[#0F1520] p-3 space-y-2">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <label
                     htmlFor="copy-existing-course-select"
-                    className="text-xs font-medium text-[#1C1917] shrink-0"
+                    className="text-xs font-medium text-[#F1F5F9] shrink-0"
                   >
                     Quick Fill from Existing Degree
                   </label>
@@ -2078,7 +2078,7 @@ export function CatalogStudio() {
                       const src = catalog.courses.find((c) => c.id === e.target.value);
                       if (src) cloneCourse(src);
                     }}
-                    className="w-full sm:w-auto sm:min-w-[260px] max-w-full px-3 py-1.5 text-xs bg-white border border-[#D6CEBE] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                    className="w-full sm:w-auto sm:min-w-[260px] max-w-full px-3 py-1.5 text-xs bg-[#131A26] text-[#F1F5F9] border border-[#2D3B52] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                   >
                     <option value="">Select a degree to copy subjects &amp; details…</option>
                     {catalog.courses.map((c) => {
@@ -2092,7 +2092,7 @@ export function CatalogStudio() {
                   </select>
                 </div>
                 {clonedFromLabel && (
-                  <p className="text-[11px] text-[#14532D]">
+                  <p className="text-[11px] text-[#4ADE80]">
                     Loaded template from <span className="font-medium">{clonedFromLabel}</span> — change University &amp; Course Code, then save.
                   </p>
                 )}
@@ -2101,14 +2101,14 @@ export function CatalogStudio() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   University *
                 </label>
                 <select
                   required
                   value={courseUniId || catalog.universities[0]?.id || ''}
                   onChange={(e) => setCourseUniId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 >
                   {catalog.universities.length === 0 ? (
                     <option value="">Add a university in Step 03 first</option>
@@ -2122,7 +2122,7 @@ export function CatalogStudio() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Faculty / School
                 </label>
                 <input
@@ -2131,7 +2131,7 @@ export function CatalogStudio() {
                   value={courseFaculty}
                   onChange={(e) => setCourseFaculty(e.target.value)}
                   placeholder="e.g. Faculty of Engineering"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
                 <datalist id="university-faculties-list">
                   {(selectedCourseUniversity?.faculties ?? []).map((f) => (
@@ -2143,7 +2143,7 @@ export function CatalogStudio() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Degree Program Name *
                 </label>
                 <input
@@ -2152,11 +2152,11 @@ export function CatalogStudio() {
                   value={courseName}
                   onChange={(e) => setCourseName(e.target.value)}
                   placeholder="e.g. B.Sc. in Computer Science"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Course Code *
                 </label>
                 <input
@@ -2166,14 +2166,14 @@ export function CatalogStudio() {
                   value={courseCode}
                   onChange={(e) => setCourseCode(e.target.value)}
                   placeholder="e.g. 012"
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
             </div>
 
             {!editingCourseId && (
               <div>
-                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                   Document ID (optional, auto-generated)
                 </label>
                 <input
@@ -2183,13 +2183,13 @@ export function CatalogStudio() {
                   placeholder={slugifyId(
                     `${courseUniId || 'uni'}-${courseName || 'course'}`
                   )}
-                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full px-3 py-2 text-sm font-mono-tabular bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#57534E] mb-2">
+              <label className="block text-xs font-medium text-[#94A3B8] mb-2">
                 Allowed A/L Streams
               </label>
               <div className="flex flex-wrap gap-2">
@@ -2206,8 +2206,8 @@ export function CatalogStudio() {
                       }
                       className={`px-2.5 py-1.5 text-xs rounded-lg border cursor-pointer transition-colors ${
                         active
-                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                          : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF]'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-[#0F1520] text-[#94A3B8] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                       }`}
                     >
                       {st.name}
@@ -2218,14 +2218,14 @@ export function CatalogStudio() {
             </div>
 
             {/* Multi-Pathway 3-Basket Subject Rule Builder */}
-            <div className="border-t border-[#EBE6DF] pt-5 space-y-4">
+            <div className="border-t border-[#243044] pt-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#1C1917]">
+                  <h3 className="text-sm font-semibold text-[#F1F5F9]">
                     3-Basket Eligibility Pathways ({coursePathways.length}/
                     {FIELD_LIMITS.coursePathwaysMax})
                   </h3>
-                  <p className="text-xs text-[#57534E]">
+                  <p className="text-xs text-[#94A3B8]">
                     Assign subjects from all 3 Baskets (any number of subjects per Basket).
                   </p>
                 </div>
@@ -2248,7 +2248,7 @@ export function CatalogStudio() {
                           ]
                     )
                   }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F4F0E8] disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#0F1520] text-[#E2E8F0] border border-[#2D3B52] rounded-lg hover:bg-[#192233] disabled:opacity-50 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Pathway
@@ -2257,20 +2257,20 @@ export function CatalogStudio() {
 
               {/* Quick filter across all 3 basket pickers */}
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={pathwaySubjectSearch}
                   onChange={(e) => setPathwaySubjectSearch(e.target.value)}
                   placeholder="Type subject name or code to filter subjects inside all 3 Baskets…"
-                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
                 {pathwaySubjectSearch && (
                   <button
                     type="button"
                     onClick={() => setPathwaySubjectSearch('')}
                     aria-label="Clear pathway subject filter"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2295,7 +2295,7 @@ export function CatalogStudio() {
                 return (
                   <div
                     key={pIdx}
-                    className="bg-[#FBF9F5] border border-[#EBE6DF] rounded-xl p-4 space-y-4"
+                    className="bg-[#0F1520] border border-[#243044] rounded-xl p-4 space-y-4"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <input
@@ -2303,7 +2303,7 @@ export function CatalogStudio() {
                         value={pathway.label}
                         onChange={(e) => updatePathway(pIdx, { label: e.target.value })}
                         placeholder="Pathway label (e.g. Physical Science Core)"
-                        className="flex-1 px-3 py-1.5 text-sm bg-white border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                        className="flex-1 px-3 py-1.5 text-sm bg-[#131A26] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                       />
                       {coursePathways.length > 1 && (
                         <button
@@ -2313,7 +2313,7 @@ export function CatalogStudio() {
                               prev.filter((_, i) => i !== pIdx)
                             )
                           }
-                          className="text-xs text-[#991B1B] hover:underline cursor-pointer"
+                          className="text-xs text-[#F87171] hover:underline cursor-pointer"
                         >
                           Remove
                         </button>
@@ -2336,18 +2336,18 @@ export function CatalogStudio() {
                         return (
                           <div
                             key={b.id}
-                            className={`bg-white border rounded-lg p-3 space-y-2.5 ${
-                              isEmpty ? 'border-[#FDE68A]' : 'border-[#EBE6DF]'
+                            className={`bg-[#131A26] border rounded-lg p-3 space-y-2.5 ${
+                              isEmpty ? 'border-[#92400E]' : 'border-[#243044]'
                             }`}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="text-xs">
-                                <span className="font-semibold text-[#1C1917]">
+                                <span className="font-semibold text-[#F1F5F9]">
                                   {b.label} Subjects
                                 </span>{' '}
                                 <span
                                   className={`font-mono-tabular ${
-                                    isEmpty ? 'text-[#B45309]' : 'text-[#14532D]'
+                                    isEmpty ? 'text-[#FBBF24]' : 'text-[#4ADE80]'
                                   }`}
                                 >
                                   {isAllMode
@@ -2366,7 +2366,7 @@ export function CatalogStudio() {
                                         subjectsByBasket[b.id].map((s) => s.id)
                                       )
                                     }
-                                    className="text-[#1E3A8A] hover:underline cursor-pointer"
+                                    className="text-[#60A5FA] hover:underline cursor-pointer"
                                   >
                                     Select All
                                   </button>
@@ -2374,7 +2374,7 @@ export function CatalogStudio() {
                                     <button
                                       type="button"
                                       onClick={() => setPathwayBasketList(pIdx, b.id, [])}
-                                      className="text-[#57534E] hover:underline cursor-pointer"
+                                      className="text-[#94A3B8] hover:underline cursor-pointer"
                                     >
                                       Clear
                                     </button>
@@ -2389,7 +2389,7 @@ export function CatalogStudio() {
                               aria-label={`${b.label} subject mode`}
                               className="flex flex-wrap items-center gap-4 text-xs pt-0.5"
                             >
-                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1C1917]">
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#E2E8F0]">
                                 <input
                                   type="radio"
                                   name={`pathway-${pIdx}-${b.id}-mode`}
@@ -2397,11 +2397,11 @@ export function CatalogStudio() {
                                   onChange={() =>
                                     setPathwayBasketAllMode(pIdx, b.id, false)
                                   }
-                                  className="text-[#1E3A8A] border-[#D6CEBE] focus:ring-[#1E3A8A]"
+                                  className="text-[#3B82F6] border-[#334155] focus:ring-[#3B82F6]"
                                 />
                                 <span>Specific Subjects</span>
                               </label>
-                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1C1917]">
+                              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#E2E8F0]">
                                 <input
                                   type="radio"
                                   name={`pathway-${pIdx}-${b.id}-mode`}
@@ -2409,7 +2409,7 @@ export function CatalogStudio() {
                                   onChange={() =>
                                     setPathwayBasketAllMode(pIdx, b.id, true)
                                   }
-                                  className="text-[#1E3A8A] border-[#D6CEBE] focus:ring-[#1E3A8A]"
+                                  className="text-[#3B82F6] border-[#334155] focus:ring-[#3B82F6]"
                                 />
                                 <span>
                                   All Subjects (Auto-include existing &amp; future)
@@ -2418,7 +2418,7 @@ export function CatalogStudio() {
                             </div>
 
                             {isAllMode ? (
-                              <div className="rounded-md bg-[#F0FDF4] border border-[#BBF7D0] px-3 py-2 text-xs text-[#14532D] leading-relaxed">
+                              <div className="rounded-md bg-[#052E16]/70 border border-[#166534] px-3 py-2 text-xs text-[#86EFAC] leading-relaxed">
                                 All A/L subjects enabled for {b.label}. All{' '}
                                 <span className="font-mono-tabular font-medium">
                                   {catalog.subjects.length}
@@ -2426,7 +2426,7 @@ export function CatalogStudio() {
                                 existing subjects and any new subjects added in the future will automatically match this basket.
                               </div>
                             ) : basketSubjects.length === 0 ? (
-                              <p className="text-xs text-[#78716C] py-1">
+                              <p className="text-xs text-[#94A3B8] py-1">
                                 {subjectsByBasket[b.id].length === 0
                                   ? `No subjects assigned to ${b.label} yet. Assign subjects in Step 02 or switch to All Subjects.`
                                   : `No ${b.label} subjects match "${pathwaySubjectSearch}".`}
@@ -2444,8 +2444,8 @@ export function CatalogStudio() {
                                       }
                                       className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
                                         selected
-                                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                          : 'bg-[#FBF9F5] text-[#1C1917] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                                          : 'bg-[#0F1520] text-[#CBD5E1] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                                       }`}
                                     >
                                       {sub.name}
@@ -2460,8 +2460,8 @@ export function CatalogStudio() {
                     </div>
 
                     {/* Live Combination Preview */}
-                    <div className="pt-2 border-t border-[#EBE6DF] text-xs text-[#57534E]">
-                      <span className="font-medium text-[#1C1917]">
+                    <div className="pt-2 border-t border-[#243044] text-xs text-[#94A3B8]">
+                      <span className="font-medium text-[#F1F5F9]">
                         Live Combination Preview
                         {totalCombos > 0 ? ` (${totalCombos} valid combinations)` : ''}:{' '}
                       </span>
@@ -2475,14 +2475,14 @@ export function CatalogStudio() {
             </div>
 
             {/* Mutually Exclusive Subject Groups (Optional) */}
-            <div className="border-t border-[#EBE6DF] pt-5 space-y-3">
+            <div className="border-t border-[#243044] pt-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#1C1917]">
+                  <h3 className="text-sm font-semibold text-[#F1F5F9]">
                     Mutually Exclusive Subject Groups ({courseExclusionGroups.length}/
                     {FIELD_LIMITS.courseExclusionGroupsMax})
                   </h3>
-                  <p className="text-xs text-[#57534E]">
+                  <p className="text-xs text-[#94A3B8]">
                     Optional: prevent combining certain subjects across any baskets (at most 1 subject allowed from each group, e.g. Buddhism &amp; Buddhist Civilization).
                   </p>
                 </div>
@@ -2504,7 +2504,7 @@ export function CatalogStudio() {
                           ]
                     )
                   }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] rounded-lg hover:bg-[#F4F0E8] disabled:opacity-50 cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#0F1520] text-[#E2E8F0] border border-[#2D3B52] rounded-lg hover:bg-[#192233] disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Exclusion Group
@@ -2513,7 +2513,7 @@ export function CatalogStudio() {
 
               {availableExclusionPresets.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-medium text-[#78716C] mr-1">
+                  <span className="text-[11px] font-medium text-[#94A3B8] mr-1">
                     Quick presets:
                   </span>
                   {availableExclusionPresets.map((preset) => {
@@ -2533,8 +2533,8 @@ export function CatalogStudio() {
                         onClick={() => addExclusionPreset(preset)}
                         className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
                           added
-                            ? 'bg-[#F0FDF4] text-[#14532D] border-[#BBF7D0] cursor-default'
-                            : 'bg-[#FBF9F5] text-[#1E3A8A] border-[#D6CEBE] hover:bg-[#F4F0E8] cursor-pointer disabled:opacity-50'
+                            ? 'bg-[#052E16]/70 text-[#86EFAC] border-[#166534] cursor-default'
+                            : 'bg-[#0F1520] text-[#60A5FA] border-[#2D3B52] hover:bg-[#192233] cursor-pointer disabled:opacity-50'
                         }`}
                       >
                         {added ? `✓ ${preset.label}` : `+ ${preset.label}`}
@@ -2547,20 +2547,20 @@ export function CatalogStudio() {
               {courseExclusionGroups.length > 0 && (
                 <div className="space-y-3">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={exclusionSubjectSearch}
                       onChange={(e) => setExclusionSubjectSearch(e.target.value)}
                       placeholder="Filter subjects inside exclusion groups…"
-                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                     />
                     {exclusionSubjectSearch && (
                       <button
                         type="button"
                         onClick={() => setExclusionSubjectSearch('')}
                         aria-label="Clear exclusion subject filter"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -2580,8 +2580,8 @@ export function CatalogStudio() {
                     return (
                       <div
                         key={gIdx}
-                        className={`bg-[#FBF9F5] border rounded-xl p-4 space-y-3 ${
-                          needsMore ? 'border-[#FDE68A]' : 'border-[#EBE6DF]'
+                        className={`bg-[#0F1520] border rounded-xl p-4 space-y-3 ${
+                          needsMore ? 'border-[#92400E]' : 'border-[#243044]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2597,12 +2597,12 @@ export function CatalogStudio() {
                               )
                             }
                             placeholder="Rule label (e.g. Buddhism / Buddhist Civilization)"
-                            className="flex-1 min-w-[180px] px-3 py-1.5 text-xs bg-white border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                            className="flex-1 min-w-[180px] px-3 py-1.5 text-xs bg-[#131A26] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                           />
                           <div className="flex items-center gap-3 shrink-0">
                             <span
                               className={`font-mono-tabular text-[11px] ${
-                                needsMore ? 'text-[#B45309]' : 'text-[#14532D]'
+                                needsMore ? 'text-[#FBBF24]' : 'text-[#4ADE80]'
                               }`}
                             >
                               {group.subjectIds.length}/{FIELD_LIMITS.exclusionGroupSubjectsMax}{' '}
@@ -2615,7 +2615,7 @@ export function CatalogStudio() {
                                   prev.filter((_, i) => i !== gIdx)
                                 )
                               }
-                              className="text-xs text-[#991B1B] hover:underline cursor-pointer"
+                              className="text-xs text-[#F87171] hover:underline cursor-pointer"
                             >
                               Remove
                             </button>
@@ -2623,9 +2623,9 @@ export function CatalogStudio() {
                         </div>
 
                         {group.subjectIds.length > 0 && (
-                          <p className="text-[11px] text-[#57534E]">
+                          <p className="text-[11px] text-[#94A3B8]">
                             Cannot combine:{' '}
-                            <span className="font-medium text-[#1C1917]">
+                            <span className="font-medium text-[#FBBF24]">
                               {group.subjectIds
                                 .map((id) => subjectById.get(id)?.name ?? id)
                                 .join(' · ')}
@@ -2633,9 +2633,9 @@ export function CatalogStudio() {
                           </p>
                         )}
 
-                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto bg-white border border-[#EBE6DF] rounded-lg p-2.5">
+                        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto bg-[#131A26] border border-[#243044] rounded-lg p-2.5">
                           {filteredSubs.length === 0 ? (
-                            <p className="text-xs text-[#78716C] py-1">
+                            <p className="text-xs text-[#94A3B8] py-1">
                               No subjects match "{exclusionSubjectSearch}".
                             </p>
                           ) : (
@@ -2648,8 +2648,8 @@ export function CatalogStudio() {
                                   onClick={() => toggleExclusionGroupSubject(gIdx, sub.id)}
                                   className={`px-2.5 py-1 text-xs rounded-md border cursor-pointer transition-colors ${
                                     active
-                                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                                      : 'bg-[#FBF9F5] text-[#1C1917] border-[#EBE6DF] hover:border-[#D6CEBE]'
+                                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                                      : 'bg-[#0F1520] text-[#CBD5E1] border-[#243044] hover:border-[#334155] hover:text-[#F1F5F9]'
                                   }`}
                                 >
                                   {sub.name}
@@ -2666,14 +2666,14 @@ export function CatalogStudio() {
             </div>
 
             {/* Optional Stage 2 Profile Fields */}
-            <details className="border-t border-[#EBE6DF] pt-4">
-              <summary className="text-xs font-medium text-[#57534E] cursor-pointer hover:text-[#1C1917]">
+            <details className="border-t border-[#243044] pt-4">
+              <summary className="text-xs font-medium text-[#94A3B8] cursor-pointer hover:text-[#F1F5F9]">
                 Optional Course Profile Details (Stage 2 Ready: Duration, Medium, Overview)
               </summary>
               <div className="mt-4 space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#57534E] mb-1">
+                    <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                       Duration (Years)
                     </label>
                     <input
@@ -2683,11 +2683,11 @@ export function CatalogStudio() {
                       value={courseDuration}
                       onChange={(e) => setCourseDuration(e.target.value)}
                       placeholder="e.g. 4"
-                      className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg"
+                      className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#57534E] mb-1">
+                    <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                       Medium of Instruction
                     </label>
                     <input
@@ -2695,12 +2695,12 @@ export function CatalogStudio() {
                       value={courseMedium}
                       onChange={(e) => setCourseMedium(e.target.value)}
                       placeholder="e.g. English"
-                      className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg"
+                      className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#57534E] mb-1">
+                  <label className="block text-xs font-medium text-[#94A3B8] mb-1">
                     Course Overview
                   </label>
                   <textarea
@@ -2708,30 +2708,30 @@ export function CatalogStudio() {
                     value={courseOverview}
                     onChange={(e) => setCourseOverview(e.target.value)}
                     placeholder="Optional academic overview for Stage 2 course profile cards"
-                    className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg"
+                    className="w-full px-3 py-2 text-sm bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                   />
                 </div>
               </div>
             </details>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="flex items-center gap-2 text-xs text-[#1C1917] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={coursePublished}
                   onChange={(e) => setCoursePublished(e.target.checked)}
-                  className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                  className="rounded border-[#334155] bg-[#0F1520] text-[#3B82F6]"
                 />
                 Published (visible to students)
               </label>
 
               {!editingCourseId && (
-                <label className="flex items-center gap-2 text-xs text-[#57534E] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[#94A3B8] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={keepCourseDraftAfterSave}
                     onChange={(e) => setKeepCourseDraftAfterSave(e.target.checked)}
-                    className="rounded border-[#D6CEBE] text-[#1E3A8A]"
+                    className="rounded border-[#334155] bg-[#0F1520] text-[#3B82F6]"
                   />
                   Keep details after saving for next university
                 </label>
@@ -2741,29 +2741,29 @@ export function CatalogStudio() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 text-sm font-medium bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] disabled:opacity-60 cursor-pointer transition-colors"
             >
               {busy ? 'Saving…' : editingCourseId ? 'Update Degree Course' : 'Add Degree Course'}
             </button>
           </form>
 
-          <div className="lg:col-span-5 bg-white border border-[#EBE6DF] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EBE6DF] space-y-3">
+          <div className="lg:col-span-5 bg-[#131A26] border border-[#243044] rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#243044] space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#1C1917]">
+                <h3 className="text-sm font-semibold text-[#F1F5F9]">
                   Degree Courses ({filteredAdminCourses.length} / {catalog.courses.length})
                 </h3>
                 <button
                   type="button"
                   onClick={() => setActiveStep('import')}
-                  className="text-xs font-medium text-[#1E3A8A] hover:underline cursor-pointer"
+                  className="text-xs font-medium text-[#60A5FA] hover:underline cursor-pointer"
                 >
                   Bulk Import →
                 </button>
               </div>
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={adminCourseSearch}
@@ -2776,21 +2776,21 @@ export function CatalogStudio() {
                     setAdminCourseSuggestionsOpen(true);
                   }}
                   placeholder="Type course name or code for suggestions…"
-                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg focus:outline-none focus:border-[#1E3A8A]"
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#0F1520] text-[#F1F5F9] placeholder:text-[#64748B] border border-[#243044] rounded-lg focus:outline-none focus:border-[#60A5FA]"
                 />
                 {adminCourseSearch && (
                   <button
                     type="button"
                     onClick={() => setAdminCourseSearch('')}
                     aria-label="Clear course search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78716C] cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
                 )}
 
                 {adminCourseSuggestionsOpen && adminCourseSuggestions.length > 0 && (
-                  <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-[#D6CEBE] rounded-lg shadow-lg max-h-48 overflow-y-auto divide-y divide-[#EBE6DF]">
+                  <div className="absolute z-20 left-0 right-0 mt-1 bg-[#161F30] border border-[#334155] rounded-lg shadow-xl max-h-48 overflow-y-auto divide-y divide-[#243044]">
                     {adminCourseSuggestions.map((course) => {
                       const uni = universityById.get(course.universityId);
                       return (
@@ -2803,12 +2803,12 @@ export function CatalogStudio() {
                             setAdminCourseSearch(course.name);
                             setAdminCourseSuggestionsOpen(false);
                           }}
-                          className="w-full px-3 py-2 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 text-left text-xs hover:bg-[#1E293B] flex items-center justify-between gap-2 cursor-pointer"
                         >
-                          <span className="font-medium text-[#1C1917] truncate">
+                          <span className="font-medium text-[#F1F5F9] truncate">
                             {course.name}
                           </span>
-                          <span className="text-[#57534E] font-mono-tabular shrink-0">
+                          <span className="text-[#94A3B8] font-mono-tabular shrink-0">
                             {uni?.shortCode ?? course.universityId} · {course.courseCode}
                           </span>
                         </button>
@@ -2818,9 +2818,9 @@ export function CatalogStudio() {
                 )}
               </div>
             </div>
-            <div className="divide-y divide-[#EBE6DF] max-h-[700px] overflow-y-auto">
+            <div className="divide-y divide-[#243044] max-h-[700px] overflow-y-auto">
               {filteredAdminCourses.length === 0 ? (
-                <p className="p-8 text-sm text-[#57534E] text-center">
+                <p className="p-8 text-sm text-[#94A3B8] text-center">
                   No degree courses match this search.
                 </p>
               ) : (
@@ -2829,11 +2829,11 @@ export function CatalogStudio() {
                   return (
                     <div
                       key={course.id}
-                      className="px-6 py-4 flex items-start justify-between gap-4"
+                      className="px-6 py-4 flex items-start justify-between gap-4 hover:bg-[#192233]/50 transition-colors"
                     >
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] mb-0.5">
-                          <span className="font-mono-tabular font-medium text-[#1C1917]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8] mb-0.5">
+                          <span className="font-mono-tabular font-medium text-[#F1F5F9]">
                             {uni?.shortCode ?? course.universityId}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -2846,7 +2846,7 @@ export function CatalogStudio() {
                             {course.pathways.length === 1 ? '' : 's'}
                           </span>
                         </div>
-                        <p className="text-sm font-medium text-[#1C1917]">
+                        <p className="text-sm font-medium text-[#F1F5F9]">
                           {course.name}
                         </p>
                       </div>
@@ -2856,7 +2856,7 @@ export function CatalogStudio() {
                           onClick={() => cloneCourse(course)}
                           title="Copy details to add for another university"
                           aria-label={`Duplicate ${course.name}`}
-                          className="p-2 text-[#57534E] hover:text-[#1E3A8A] cursor-pointer"
+                          className="p-2 text-[#94A3B8] hover:text-[#60A5FA] cursor-pointer"
                         >
                           <Copy className="w-4 h-4" />
                         </button>
@@ -2864,7 +2864,7 @@ export function CatalogStudio() {
                           type="button"
                           onClick={() => editCourse(course)}
                           aria-label={`Edit ${course.name}`}
-                          className="p-2 text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                          className="p-2 text-[#94A3B8] hover:text-[#F1F5F9] cursor-pointer"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -2872,7 +2872,7 @@ export function CatalogStudio() {
                           type="button"
                           onClick={() => deleteCourse(course)}
                           aria-label={`Delete ${course.name}`}
-                          className="p-2 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                          className="p-2 text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -2889,13 +2889,13 @@ export function CatalogStudio() {
       {/* STEP 05: BULK IMPORT / EXPORT */}
       {activeStep === 'import' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-8 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-4">
+          <div className="lg:col-span-8 bg-[#131A26] border border-[#243044] rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-xl font-medium text-[#1C1917]">
+                <h2 className="font-display text-xl font-medium text-[#F1F5F9]">
                   Batch JSON Import
                 </h2>
-                <p className="text-xs text-[#57534E] mt-0.5">
+                <p className="text-xs text-[#94A3B8] mt-0.5">
                   Paste structured JSON or upload a `.json` file containing streams, subjects, universities, and courses.
                 </p>
               </div>
@@ -2905,11 +2905,11 @@ export function CatalogStudio() {
                   onClick={() =>
                     setJsonInput(JSON.stringify(SRI_LANKA_STARTER_TEMPLATE, null, 2))
                   }
-                  className="px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917] rounded-lg hover:bg-[#F4F0E8] cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium bg-[#0F1520] border border-[#2D3B52] text-[#E2E8F0] rounded-lg hover:bg-[#192233] cursor-pointer"
                 >
                   Load Sri Lankan A/L Starter Template
                 </button>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917] rounded-lg hover:bg-[#F4F0E8] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0F1520] border border-[#2D3B52] text-[#E2E8F0] rounded-lg hover:bg-[#192233] cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
                   Upload JSON
                   <input
@@ -2927,15 +2927,15 @@ export function CatalogStudio() {
               value={jsonInput}
               onChange={(e) => setJsonInput(e.target.value)}
               placeholder='{ "streams": [...], "subjects": [...], "universities": [...], "courses": [...] }'
-              className="w-full p-4 text-xs font-mono-tabular bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
+              className="w-full p-4 text-xs font-mono-tabular bg-[#0F1520] border border-[#243044] rounded-lg text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#60A5FA]"
             />
 
             {parsedJsonPreview && (
               <div
                 className={`px-4 py-3 rounded-lg border text-xs ${
                   parsedJsonPreview.valid
-                    ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#14532D]'
-                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                    ? 'bg-[#052E16]/70 border-[#166534] text-[#86EFAC]'
+                    : 'bg-[#450A0A]/60 border-[#991B1B] text-[#FCA5A5]'
                 }`}
               >
                 {parsedJsonPreview.valid && parsedJsonPreview.counts ? (
@@ -2956,25 +2956,25 @@ export function CatalogStudio() {
                 type="button"
                 disabled={busy || !parsedJsonPreview?.valid}
                 onClick={handleBulkImport}
-                className="px-5 py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2.5 text-sm font-medium bg-[#2563EB] text-white rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50 cursor-pointer transition-colors"
               >
                 {busy ? 'Importing…' : 'Commit JSON Batch to Firestore'}
               </button>
             </div>
           </div>
 
-          <div className="lg:col-span-4 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-4">
-            <h3 className="font-display text-lg font-medium text-[#1C1917]">
+          <div className="lg:col-span-4 bg-[#131A26] border border-[#243044] rounded-xl p-6 space-y-4">
+            <h3 className="font-display text-lg font-medium text-[#F1F5F9]">
               Backup & Export
             </h3>
-            <p className="text-xs text-[#57534E] leading-relaxed">
+            <p className="text-xs text-[#94A3B8] leading-relaxed">
               Export your live catalog at any time as a clean JSON file to back up your entries or share schema templates.
             </p>
             <div className="space-y-2.5">
               <button
                 type="button"
                 onClick={handleDownloadJson}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917] rounded-lg hover:bg-[#F4F0E8] cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#0F1520] border border-[#2D3B52] text-[#E2E8F0] rounded-lg hover:bg-[#192233] cursor-pointer"
               >
                 <Download className="w-4 h-4" />
                 Download Catalog JSON
@@ -2982,11 +2982,11 @@ export function CatalogStudio() {
               <button
                 type="button"
                 onClick={handleCopyJson}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917] rounded-lg hover:bg-[#F4F0E8] cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#0F1520] border border-[#2D3B52] text-[#E2E8F0] rounded-lg hover:bg-[#192233] cursor-pointer"
               >
                 {copiedExport ? (
                   <>
-                    <Check className="w-4 h-4 text-[#14532D]" />
+                    <Check className="w-4 h-4 text-[#4ADE80]" />
                     Copied JSON
                   </>
                 ) : (
