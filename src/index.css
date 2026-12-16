@@ -1,20 +1,35 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --bg-paper: #FBF9F5;
+  --bg-paper: #F6F7F9;
   --surface: #FFFFFF;
-  --surface-subtle: #F4F0E8;
-  --border-hairline: #EBE6DF;
-  --border-strong: #D6CEBE;
-  --ink: #1C1917;
-  --ink-muted: #57534E;
-  --ink-subtle: #78716C;
+  --surface-subtle: #EFF1F5;
+  --border-hairline: #E5E7EB;
+  --border-strong: #D1D5DB;
+  --ink: #1A1D20;
+  --ink-muted: #5A626A;
+  --ink-subtle: #6B7280;
   --accent-lapis: #1E3A8A;
-  --accent-lapis-hover: #172E6E;
-  --status-eligible: #14532D;
-  --status-eligible-bg: #F0FDF4;
-  --status-near: #B45309;
-  --status-near-bg: #FFFBEB;
+  --accent-lapis-hover: #172554;
+  --accent-gold: #D97706;
+  color-scheme: light;
+}
+
+.dark {
+  --bg-paper: #0B111E;
+  --surface: #131C2E;
+  --surface-subtle: #0F172A;
+  --border-hairline: #1E293B;
+  --border-strong: #334155;
+  --ink: #F1F5F9;
+  --ink-muted: #94A3B8;
+  --ink-subtle: #64748B;
+  --accent-lapis: #2563EB;
+  --accent-lapis-hover: #1D4ED8;
+  --accent-gold: #F59E0B;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -34,8 +49,16 @@
   }
 
   h1, h2, h3, .font-display {
-    font-family: "Fraunces", Georgia, serif;
+    font-family: "Playfair Display", Georgia, serif;
     text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  .dark h1,
+  .dark h2,
+  .dark h3,
+  .dark .font-display {
+    letter-spacing: 0.005em;
   }
 
   .font-mono-tabular {
@@ -61,4 +84,3 @@
   color-scheme: dark;
   accent-color: #3B82F6;
 }
-

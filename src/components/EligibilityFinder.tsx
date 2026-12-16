@@ -10,23 +10,23 @@ import {
   X,
 } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { ThemeToggle } from './ThemeToggle';
 import {
   buildSubjectConflictMap,
   countTotalBasketCombinations,
   evaluateCourseEligibility,
   evaluatePathway,
-  generateValidCombinationsPreview,
   getCandidateSelectionConflicts,
   getPathwayBasketPool,
   hasBasketPools,
-  resolveCandidateTargetBasket,
 } from '../lib/eligibility';
 import {
   ALSubject,
   AppSection,
   CourseMatchResult,
-  formatSubjectBaskets,
-  getBasketLabel,
+  formatStudentSlots,
+  formatVisitorSummaryText,
+  getStudentSlotLabel,
   isAllSubjectsPool,
   SUBJECT_BASKETS,
   SUBJECT_BASKET_IDS,
@@ -46,10 +46,12 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     'basket-2': null,
     'basket-3': null,
   });
-  const [activeBasketTab, setActiveBasketTab] = useState<SubjectBasketId | 'all'>('basket-1');
-  const [subjectSearch, setSubjectSearch] = useState('');
-  const [subjectSuggestionsOpen, setSubjectSuggestionsOpen] = useState(false);
-  const [showAllStreamSubjects, setShowAllStreamSubjects] = useState(false);
+  const [slotQueries, setSlotQueries] = useState<Record<SubjectBasketId, string>>({
+    'basket-1': '',
+    'basket-2': '',
+    'basket-3': '',
+  });
+  const [openSlot, setOpenSlot] = useState<SubjectBasketId | null>(null);
 
   const [courseSearch, setCourseSearch] = useState('');
   const [courseSuggestionsOpen, setCourseSuggestionsOpen] = useState(false);
@@ -59,7 +61,11 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
   const [mandatoryWarning, setMandatoryWarning] = useState(false);
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
 
-  const subjectInputRef = useRef<HTMLInputElement>(null);
+  const slotInputRefs = useRef<Record<SubjectBasketId, HTMLInputElement | null>>({
+    'basket-1': null,
+    'basket-2': null,
+    'basket-3': null,
+  });
   const courseInputRef = useRef<HTMLInputElement>(null);
 
   const subjectById = useMemo(() => {
@@ -114,108 +120,110 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     [selectedByBasket]
   );
 
-  // Subject suggestions across all 3 baskets as user types
-  const subjectSuggestions = useMemo(() => {
-    const term = subjectSearch.trim().toLowerCase();
-    if (!term) return [];
-    const scored = catalog.subjects
-      .filter(
-        (s) =>
-          s.name.toLowerCase().includes(term) ||
-          s.code.toLowerCase().includes(term) ||
-          formatSubjectBaskets(s.baskets).toLowerCase().includes(term)
-      )
-      .sort((a, b) => {
-        const aStarts = a.name.toLowerCase().startsWith(term) ? 0 : 1;
-        const bStarts = b.name.toLowerCase().startsWith(term) ? 0 : 1;
-        if (aStarts !== bStarts) return aStarts - bStarts;
-        return a.name.localeCompare(b.name);
-      });
-    return scored.slice(0, 8);
-  }, [catalog.subjects, subjectSearch]);
+  const matchesSelectedStream = (subject: ALSubject): boolean => {
+    if (selectedStreamId === 'all') return true;
+    return subject.isCommon || subject.streamIds.includes(selectedStreamId);
+  };
 
-  const visibleSubjects = useMemo(() => {
-    const term = subjectSearch.trim().toLowerCase();
-    return catalog.subjects.filter((subject) => {
-      const matchesBasket =
-        activeBasketTab === 'all' || subject.baskets.includes(activeBasketTab);
-      const matchesStream =
-        showAllStreamSubjects ||
-        selectedStreamId === 'all' ||
-        subject.isCommon ||
-        subject.streamIds.includes(selectedStreamId);
-      const matchesTerm =
-        !term ||
-        subject.name.toLowerCase().includes(term) ||
-        subject.code.toLowerCase().includes(term);
-      return matchesBasket && matchesStream && matchesTerm;
-    });
-  }, [catalog.subjects, activeBasketTab, selectedStreamId, showAllStreamSubjects, subjectSearch]);
+  const getSlotDropdownData = (slotId: SubjectBasketId) => {
+    const term = slotQueries[slotId].trim().toLowerCase();
+    const slotPool = catalog.subjects.filter((subject) =>
+      subject.baskets.includes(slotId)
+    );
 
-  const getConflictsForCandidate = (subject: ALSubject): ALSubject[] =>
+    if (term.length > 0) {
+      const filtered = slotPool
+        .filter(
+          (s) =>
+            s.name.toLowerCase().includes(term) ||
+            s.code.toLowerCase().includes(term)
+        )
+        .sort((a, b) => {
+          const aStarts = a.name.toLowerCase().startsWith(term) ? 0 : 1;
+          const bStarts = b.name.toLowerCase().startsWith(term) ? 0 : 1;
+          if (aStarts !== bStarts) return aStarts - bStarts;
+          const aStream = matchesSelectedStream(a) ? 0 : 1;
+          const bStream = matchesSelectedStream(b) ? 0 : 1;
+          if (aStream !== bStream) return aStream - bStream;
+          return a.name.localeCompare(b.name);
+        });
+      return {
+        isSearching: true,
+        streamSubjects: filtered,
+        otherSubjects: [] as ALSubject[],
+      };
+    }
+
+    if (selectedStreamId === 'all') {
+      return {
+        isSearching: false,
+        streamSubjects: [...slotPool].sort((a, b) => a.name.localeCompare(b.name)),
+        otherSubjects: [] as ALSubject[],
+      };
+    }
+
+    const streamSubjects = slotPool
+      .filter((s) => matchesSelectedStream(s))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const otherSubjects = slotPool
+      .filter((s) => !matchesSelectedStream(s))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    return {
+      isSearching: false,
+      streamSubjects,
+      otherSubjects,
+    };
+  };
+
+  const getConflictsForSlotCandidate = (
+    subject: ALSubject,
+    slotId: SubjectBasketId
+  ): ALSubject[] =>
     getCandidateSelectionConflicts(
       subject,
       selectedByBasket,
-      activeBasketTab,
+      slotId,
       subjectConflictMap,
       subjectById
     );
 
-  const selectSubjectInBasket = (subject: ALSubject, fromSuggestion = false) => {
+  const selectSubjectForSlot = (subject: ALSubject, slotId: SubjectBasketId) => {
     setMandatoryWarning(false);
-    const currentBasketForSubject = SUBJECT_BASKET_IDS.find(
-      (bId) => selectedByBasket[bId] === subject.id
-    );
+    const chosenSlot = selectedBasketOfSubject.get(subject.id);
 
-    const targetBasket = resolveCandidateTargetBasket(
-      subject,
-      selectedByBasket,
-      activeBasketTab
-    );
-
-    // Prevent picking the same multi-basket subject into a second basket
-    if (currentBasketForSubject && currentBasketForSubject !== targetBasket) {
+    // Prevent picking the exact same subject in two different slots
+    if (chosenSlot && chosenSlot !== slotId) {
       return;
     }
 
-    const alreadyInTarget = currentBasketForSubject === targetBasket;
-    if (!alreadyInTarget && getConflictsForCandidate(subject).length > 0) {
-      return;
-    }
-    if (alreadyInTarget && fromSuggestion) {
-      setSubjectSearch('');
-      setSubjectSuggestionsOpen(false);
+    if (chosenSlot !== slotId && getConflictsForSlotCandidate(subject, slotId).length > 0) {
       return;
     }
 
-    const nextValue = alreadyInTarget ? null : subject.id;
-    const nextSelected = { ...selectedByBasket, [targetBasket]: nextValue };
+    const nextSelected = { ...selectedByBasket, [slotId]: subject.id };
     setSelectedByBasket(nextSelected);
-
-    // Auto-advance to next unselected basket if choosing from a single basket tab
-    if (nextValue && activeBasketTab !== 'all') {
-      const nextMissing = SUBJECT_BASKET_IDS.find((bId) => !nextSelected[bId]);
-      if (nextMissing) {
-        setActiveBasketTab(nextMissing);
-      }
-    }
-
-    if (fromSuggestion) {
-      setSubjectSearch('');
-      setSubjectSuggestionsOpen(false);
-    }
+    setSlotQueries((prev) => ({ ...prev, [slotId]: '' }));
+    setOpenSlot(null);
   };
 
-  const clearBasketSlot = (basketId: SubjectBasketId) => {
-    setSelectedByBasket((prev) => ({ ...prev, [basketId]: null }));
-    setActiveBasketTab(basketId);
+  const clearSlot = (slotId: SubjectBasketId) => {
+    setSelectedByBasket((prev) => ({ ...prev, [slotId]: null }));
+    setSlotQueries((prev) => ({ ...prev, [slotId]: '' }));
+  };
+
+  const openSlotContainer = (slotId: SubjectBasketId) => {
+    setOpenSlot(slotId);
+    setTimeout(() => {
+      slotInputRefs.current[slotId]?.focus();
+    }, 0);
   };
 
   const handleReset = () => {
     setSelectedByBasket({ 'basket-1': null, 'basket-2': null, 'basket-3': null });
-    setActiveBasketTab('basket-1');
+    setSlotQueries({ 'basket-1': '', 'basket-2': '', 'basket-3': '' });
+    setOpenSlot(null);
     setSelectedStreamId('all');
-    setSubjectSearch('');
     setCourseSearch('');
     setUniversityFilter('all');
     setShowIneligible(false);
@@ -227,7 +235,9 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     if (!isAllThreeSelected) {
       setMandatoryWarning(true);
       const firstMissing = missingBasketIds[0];
-      if (firstMissing) setActiveBasketTab(firstMissing);
+      if (firstMissing) {
+        openSlotContainer(firstMissing);
+      }
     } else {
       setMandatoryWarning(false);
     }
@@ -295,8 +305,6 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
           if (!matchesText) return false;
         }
 
-        // Before all 3 baskets are selected, only display courses if browsing by stream/search
-        // (status shown as pending mandatory 3-basket selection)
         if (!isAllThreeSelected) {
           if (selectedStreamId !== 'all') {
             return (
@@ -362,98 +370,203 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
     catalog.subjects.length === 0 &&
     catalog.courses.length === 0;
 
-  return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {/* Editorial Hero Header */}
-      <div className="border-b border-[#EBE6DF] pb-8 mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-        <div className="max-w-2xl">
-          <p className="text-xs uppercase tracking-widest text-[#57534E] mb-2.5">
-            Sri Lankan GCE A/L Degree Guide
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1C1917] leading-tight mb-3">
-            Find degree programs matching your 3-Basket A/L subjects
-          </h1>
-          <p className="text-base text-[#57534E] leading-relaxed">
-            Select your academic stream and choose 1 subject from each of the 3 Baskets (3 mandatory subjects) to check eligible undergraduate degree pathways.
-          </p>
-        </div>
+  const selectedStreamName =
+    selectedStreamId !== 'all' ? streamById.get(selectedStreamId) ?? 'Selected Stream' : '';
 
-        <div className="flex flex-wrap items-center gap-6 text-sm text-[#57534E] shrink-0">
-          <div>
-            <span className="block font-mono-tabular text-xl font-medium text-[#1C1917]">
-              {catalog.universities.length}
-            </span>
-            <span className="text-xs">Universities</span>
+  const renderSlotSubjectOption = (sub: ALSubject, slotId: SubjectBasketId) => {
+    const chosenSlot = selectedBasketOfSubject.get(sub.id);
+    const isSelectedHere = chosenSlot === slotId;
+    const isLockedElsewhere = Boolean(chosenSlot) && chosenSlot !== slotId;
+    const conflicts =
+      isSelectedHere || isLockedElsewhere
+        ? []
+        : getConflictsForSlotCandidate(sub, slotId);
+    const hasConflict = conflicts.length > 0;
+    const isDisabled = isLockedElsewhere || hasConflict;
+
+    return (
+      <button
+        key={sub.id}
+        type="button"
+        role="option"
+        disabled={isDisabled}
+        aria-selected={isSelectedHere}
+        onMouseDown={(e) => {
+          e.preventDefault();
+          if (!isDisabled) {
+            selectSubjectForSlot(sub, slotId);
+          }
+        }}
+        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+          isSelectedHere
+            ? 'bg-[#1E3A8A]/10 dark:bg-[#2563EB]/20 text-[#1E3A8A] dark:text-[#93C5FD] cursor-pointer'
+            : isDisabled
+            ? 'bg-[#F6F7F9] dark:bg-[#0B111E]/70 opacity-75 cursor-not-allowed'
+            : 'hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B] cursor-pointer'
+        }`}
+      >
+        <div className="min-w-0">
+          <p className="font-medium text-[#1A1D20] dark:text-[#F1F5F9] truncate">
+            {sub.name}
+          </p>
+          {isLockedElsewhere && chosenSlot ? (
+            <p className="text-[11px] text-[#B45309] dark:text-[#FBBF24]">
+              Already selected in {getStudentSlotLabel(chosenSlot)}
+            </p>
+          ) : hasConflict ? (
+            <p className="text-[11px] text-[#B45309] dark:text-[#FBBF24]">
+              Conflicts with {conflicts.map((c) => c.name).join(', ')}
+            </p>
+          ) : (
+            <p className="text-[11px] text-[#5A626A] dark:text-[#94A3B8] font-mono-tabular">
+              Code {sub.code}
+              {sub.baskets.length > 1 ? ` · ${formatStudentSlots(sub.baskets)}` : ''}
+            </p>
+          )}
+        </div>
+        {isSelectedHere ? (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#14532D] dark:text-[#4ADE80] shrink-0">
+            <Check className="w-3.5 h-3.5" />
+            Selected
+          </span>
+        ) : !isDisabled ? (
+          <span className="text-[11px] font-medium text-[#1E3A8A] dark:text-[#60A5FA] shrink-0">
+            Select
+          </span>
+        ) : null}
+      </button>
+    );
+  };
+
+  return (
+    <div>
+      {/* Alternating Editorial Hero Header Section */}
+      <div className="bg-[#FFFFFF] dark:bg-[#0F172A] border-b border-[#E5E7EB] dark:border-[#1E293B] transition-colors duration-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-2.5">
+              Sri Lankan GCE A/L Degree Guide
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#1A1D20] dark:text-[#F1F5F9] leading-tight mb-3">
+              Find degree programs matching your 3 A/L subjects
+            </h1>
+            <p className="text-base text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
+              Select your academic stream and choose Subject 1, Subject 2, and Subject 3 to check eligible undergraduate degree pathways.
+            </p>
           </div>
-          <div className="h-8 w-px bg-[#EBE6DF]" aria-hidden="true" />
-          <div>
-            <span className="block font-mono-tabular text-xl font-medium text-[#1C1917]">
-              {catalog.subjects.length}
-            </span>
-            <span className="text-xs">A/L Subjects</span>
-          </div>
-          <div className="h-8 w-px bg-[#EBE6DF]" aria-hidden="true" />
-          <div>
-            <span className="block font-mono-tabular text-xl font-medium text-[#1C1917]">
-              {catalog.courses.length}
-            </span>
-            <span className="text-xs">Degree Courses</span>
+
+          <div className="flex flex-col items-start lg:items-end gap-5 shrink-0">
+            <ThemeToggle />
+
+            <div className="flex flex-wrap items-center gap-6 text-sm text-[#5A626A] dark:text-[#94A3B8]">
+              <div>
+                <span className="block font-mono-tabular text-xl font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                  {catalog.universities.length}
+                </span>
+                <span className="text-xs">Universities</span>
+              </div>
+              <div className="h-8 w-px bg-[#E5E7EB] dark:bg-[#1E293B]" aria-hidden="true" />
+              <div>
+                <span className="block font-mono-tabular text-xl font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                  {catalog.subjects.length}
+                </span>
+                <span className="text-xs">A/L Subjects</span>
+              </div>
+              <div className="h-8 w-px bg-[#E5E7EB] dark:bg-[#1E293B]" aria-hidden="true" />
+              <div>
+                <span className="block font-mono-tabular text-xl font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                  {catalog.courses.length}
+                </span>
+                <span className="text-xs">Degree Courses</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {error && (
-        <div className="mb-8 bg-white border border-[#D6CEBE] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-[#1C1917]">
-              Unable to load catalog records
-            </p>
-            <p className="text-xs text-[#57534E] mt-1">{error}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => refreshCatalog()}
-            className="px-4 py-2 text-xs font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] transition-colors cursor-pointer"
-          >
-            Retry Connection
-          </button>
-        </div>
-      )}
-
-      {isCatalogEmpty ? (
-        <div className="bg-white border border-[#EBE6DF] rounded-xl p-10 sm:p-14 text-center max-w-2xl mx-auto my-8">
-          <p className="text-xs uppercase tracking-widest text-[#57534E] mb-3">
-            Catalog Updates In Progress
-          </p>
-          <h2 className="font-display text-2xl font-medium text-[#1C1917] mb-3">
-            Universities and degree programs are being added
-          </h2>
-          <p className="text-sm text-[#57534E] mb-6 leading-relaxed">
-            Evident ClassUp is currently updating the Sri Lankan A/L university catalog. Check back soon or follow our Facebook page for new degree announcements.
-          </p>
-          <button
-            type="button"
-            onClick={() => onNavigate('about')}
-            className="px-5 py-2.5 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] transition-colors cursor-pointer"
-          >
-            About Evident ClassUp
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Zone: Stream & Mandatory 3-Basket Subject Selector */}
-          <aside className="lg:col-span-4 bg-white border border-[#EBE6DF] rounded-xl p-6 space-y-6">
-            {/* Step 1: Stream Selector */}
+      {/* Main Finder Workspace on Cool Neutral / Deep Slate Canvas */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+        {error && (
+          <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-[#334155] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="text-sm font-semibold text-[#1C1917]">
-                  01. Select A/L Stream
-                </h2>
+              <p className="text-sm font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                Unable to load catalog records
+              </p>
+              <p className="text-xs text-[#5A626A] dark:text-[#94A3B8] mt-1">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => refreshCatalog()}
+              className="px-4 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg transition-colors cursor-pointer"
+            >
+              Retry Connection
+            </button>
+          </div>
+        )}
+
+        {isCatalogEmpty ? (
+          <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 sm:p-14 text-center max-w-2xl mx-auto my-8">
+            <p className="text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-3">
+              Catalog Updates In Progress
+            </p>
+            <h2 className="font-display text-2xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-3">
+              Universities and degree programs are being added
+            </h2>
+            <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] mb-6 leading-relaxed">
+              Evident ClassUp is currently updating the Sri Lankan A/L university catalog. Check back soon or follow our Facebook page for new degree announcements.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('about')}
+              className="px-5 py-2.5 text-sm font-semibold bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg transition-colors cursor-pointer"
+            >
+              About Evident ClassUp
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Horizontal Stream & 3-Subject Selector Panel */}
+            <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-5 transition-colors duration-200">
+              {/* Row 1: Horizontal Stream Selection */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-sm font-semibold text-[#1A1D20] dark:text-[#F1F5F9] whitespace-nowrap">
+                    01. Select A/L Stream
+                  </h2>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStreamId('all')}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                        selectedStreamId === 'all'
+                          ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-[#2563EB] dark:border-[#2563EB]'
+                          : 'bg-[#F6F7F9] dark:bg-[#0B111E] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#D1D5DB] dark:hover:border-[#334155] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                      }`}
+                    >
+                      All Streams
+                    </button>
+                    {catalog.streams.map((stream) => (
+                      <button
+                        key={stream.id}
+                        type="button"
+                        onClick={() => setSelectedStreamId(stream.id)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                          selectedStreamId === stream.id
+                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-[#2563EB] dark:border-[#2563EB]'
+                            : 'bg-[#F6F7F9] dark:bg-[#0B111E] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#D1D5DB] dark:hover:border-[#334155] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        {stream.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {(selectedStreamId !== 'all' || selectedCount > 0) && (
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A626A] dark:text-[#94A3B8] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] cursor-pointer self-start lg:self-auto shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Reset
@@ -461,944 +574,841 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedStreamId('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                    selectedStreamId === 'all'
-                      ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                      : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF] hover:border-[#D6CEBE] hover:text-[#1C1917]'
-                  }`}
-                >
-                  All Streams
-                </button>
-                {catalog.streams.map((stream) => (
-                  <button
-                    key={stream.id}
-                    type="button"
-                    onClick={() => setSelectedStreamId(stream.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                      selectedStreamId === stream.id
-                        ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                        : 'bg-[#FBF9F5] text-[#57534E] border-[#EBE6DF] hover:border-[#D6CEBE] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    {stream.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+              <div className="border-t border-[#E5E7EB] dark:border-[#1E293B]" />
 
-            <div className="border-t border-[#EBE6DF]" />
-
-            {/* Step 2: Mandatory 3-Basket Selection */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <h2 className="text-sm font-semibold text-[#1C1917]">
-                  02. Choose 3 Subjects (1 per Basket)
-                </h2>
-                <span
-                  className={`font-mono-tabular text-xs font-medium ${
-                    isAllThreeSelected ? 'text-[#14532D]' : 'text-[#B45309]'
-                  }`}
-                >
-                  {selectedCount} / 3 Required
-                </span>
-              </div>
-              <p className="text-xs text-[#57534E] mb-3">
-                Mandatory: select exactly one subject from Basket 1, Basket 2, and Basket 3.
-              </p>
-
-              {/* 3 Basket Slots Tray */}
-              <div className="space-y-2 mb-3">
-                {SUBJECT_BASKETS.map((basket) => {
-                  const subId = selectedByBasket[basket.id];
-                  const sub = subId ? subjectById.get(subId) : undefined;
-                  const isMissingHighlighted = mandatoryWarning && !sub;
-                  return (
-                    <div
-                      key={basket.id}
-                      onClick={() => setActiveBasketTab(basket.id)}
-                      className={`flex items-center justify-between px-3 py-2 rounded-lg border text-sm transition-colors cursor-pointer ${
-                        sub
-                          ? 'bg-[#FBF9F5] border-[#D6CEBE] text-[#1C1917]'
-                          : isMissingHighlighted
-                          ? 'bg-[#FFFBEB] border-[#F59E0B] text-[#92400E]'
-                          : activeBasketTab === basket.id
-                          ? 'bg-white border-[#1E3A8A] text-[#57534E]'
-                          : 'bg-white border-dashed border-[#EBE6DF] text-[#78716C]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`font-mono-tabular text-xs font-semibold shrink-0 ${
-                            sub
-                              ? 'text-[#14532D]'
-                              : isMissingHighlighted
-                              ? 'text-[#B45309]'
-                              : 'text-[#1E3A8A]'
-                          }`}
-                        >
-                          {basket.shortLabel}
-                        </span>
-                        <span className="truncate">
-                          {sub ? sub.name : `Choose ${basket.label} subject`}
-                        </span>
-                      </div>
-                      {sub ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            clearBasketSlot(basket.id);
-                          }}
-                          aria-label={`Remove ${sub.name}`}
-                          className="p-1 text-[#57534E] hover:text-[#1C1917] cursor-pointer shrink-0"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      ) : (
-                        <span className="text-[11px] font-medium shrink-0 text-[#78716C]">
-                          Required
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {mandatoryWarning && !isAllThreeSelected && (
-                <div className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2 mb-3">
-                  Please choose a subject for{' '}
-                  <strong>
-                    {missingBasketIds.map((id) => getBasketLabel(id)).join(', ')}
-                  </strong>{' '}
-                  to complete your 3-subject eligibility check.
-                </div>
-              )}
-
-              {/* Subject Search with Live Suggestions */}
-              <div className="relative mb-3">
-                <Search className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={subjectInputRef}
-                  type="text"
-                  value={subjectSearch}
-                  onFocus={() => setSubjectSuggestionsOpen(true)}
-                  onBlur={() => setTimeout(() => setSubjectSuggestionsOpen(false), 150)}
-                  onChange={(e) => {
-                    setSubjectSearch(e.target.value);
-                    setSubjectSuggestionsOpen(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setSubjectSuggestionsOpen(false);
-                    } else if (e.key === 'Enter' && subjectSuggestions.length > 0) {
-                      e.preventDefault();
-                      const firstSelectable = subjectSuggestions.find((s) => {
-                        if (selectedBasketOfSubject.has(s.id)) return false;
-                        return getConflictsForCandidate(s).length === 0;
-                      });
-                      if (firstSelectable) {
-                        selectSubjectInBasket(firstSelectable, true);
-                      }
-                    }
-                  }}
-                  placeholder="Type subject name or code for suggestions…"
-                  aria-label="Search A/L subjects"
-                  aria-expanded={subjectSuggestionsOpen && subjectSuggestions.length > 0}
-                  className="w-full pl-9 pr-8 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#1E3A8A]"
-                />
-                {subjectSearch && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubjectSearch('');
-                      setSubjectSuggestionsOpen(false);
-                    }}
-                    aria-label="Clear subject search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {/* Subject Typeahead Suggestions Dropdown */}
-                {subjectSuggestionsOpen && subjectSearch.trim().length > 0 && (
-                  <div
-                    role="listbox"
-                    aria-label="Subject suggestions"
-                    className="absolute z-20 left-0 right-0 mt-1 bg-white border border-[#D6CEBE] rounded-lg shadow-lg max-h-60 overflow-y-auto divide-y divide-[#EBE6DF]"
-                  >
-                    {subjectSuggestions.length === 0 ? (
-                      <div className="px-3 py-2.5 text-xs text-[#57534E]">
-                        No subjects matching "{subjectSearch}"
-                      </div>
-                    ) : (
-                      subjectSuggestions.map((sub) => {
-                        const chosenBasket = selectedBasketOfSubject.get(sub.id);
-                        const isChosen = Boolean(chosenBasket);
-                        const conflicts = isChosen ? [] : getConflictsForCandidate(sub);
-                        const hasConflict = conflicts.length > 0;
-                        const isDisabled = isChosen || hasConflict;
-                        return (
-                          <button
-                            key={sub.id}
-                            type="button"
-                            role="option"
-                            disabled={isDisabled}
-                            aria-selected={isChosen}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              if (!isDisabled) selectSubjectInBasket(sub, true);
-                            }}
-                            className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 ${
-                              isDisabled
-                                ? 'bg-[#FBF9F5] opacity-75 cursor-not-allowed'
-                                : 'hover:bg-[#FBF9F5] cursor-pointer'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="font-medium text-[#1C1917] truncate">
-                                {sub.name}
-                              </p>
-                              <p className="text-[11px] text-[#57534E] font-mono-tabular">
-                                Code {sub.code} · {formatSubjectBaskets(sub.baskets)}
-                              </p>
-                            </div>
-                            {chosenBasket ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#14532D] shrink-0">
-                                <Check className="w-3.5 h-3.5" />
-                                Selected in {getBasketLabel(chosenBasket)}
-                              </span>
-                            ) : hasConflict ? (
-                              <span className="text-[11px] font-medium text-[#B45309] shrink-0 text-right">
-                                Conflicts with {conflicts.map((c) => c.name).join(', ')}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-[#1E3A8A] font-medium shrink-0">
-                                Select
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })
-                    )}
+              {/* Row 2: Horizontal 3 Searchable Subject Containers */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
+                      02. Choose 3 Subjects
+                    </h2>
+                    <p className="text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                      Click each box and type directly to search, or select from the list.
+                    </p>
                   </div>
-                )}
-              </div>
-
-              {/* Basket Filter Tabs */}
-              <div className="grid grid-cols-4 gap-1 p-1 bg-[#F4F0E8] rounded-lg border border-[#EBE6DF] mb-3">
-                {SUBJECT_BASKETS.map((b) => {
-                  const active = activeBasketTab === b.id;
-                  const filled = Boolean(selectedByBasket[b.id]);
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => setActiveBasketTab(b.id)}
-                      className={`py-1.5 px-1.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer truncate ${
-                        active
-                          ? 'bg-white text-[#1C1917] shadow-xs'
-                          : 'text-[#57534E] hover:text-[#1C1917]'
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`font-mono-tabular text-xs font-medium ${
+                        isAllThreeSelected
+                          ? 'text-[#14532D] dark:text-[#4ADE80]'
+                          : 'text-[#B45309] dark:text-[#FBBF24]'
                       }`}
                     >
-                      {b.label} {filled ? '✓' : ''}
+                      {selectedCount} / 3 Selected
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleVerifySelection}
+                      className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                        isAllThreeSelected
+                          ? 'bg-[#14532D] hover:bg-[#166534] dark:bg-[#15803D] dark:hover:bg-[#16A34A] text-white'
+                          : 'bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white'
+                      }`}
+                    >
+                      {isAllThreeSelected
+                        ? 'Showing Eligibility'
+                        : 'Check Eligibility'}
                     </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setActiveBasketTab('all')}
-                  className={`py-1.5 px-1.5 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
-                    activeBasketTab === 'all'
-                      ? 'bg-white text-[#1C1917] shadow-xs'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
-                  }`}
-                >
-                  All
-                </button>
-              </div>
+                  </div>
+                </div>
 
-              {selectedStreamId !== 'all' && (
-                <label className="flex items-center gap-2 text-xs text-[#57534E] mb-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showAllStreamSubjects}
-                    onChange={(e) => setShowAllStreamSubjects(e.target.checked)}
-                    className="rounded border-[#D6CEBE] text-[#1E3A8A] focus:ring-[#1E3A8A]"
-                  />
-                  Show subjects from other streams too
-                </label>
-              )}
-
-              {/* Subject List for Active Basket */}
-              <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
-                {loading ? (
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-10 rounded-lg bg-[#F4F0E8] animate-pulse"
-                    />
-                  ))
-                ) : visibleSubjects.length === 0 ? (
-                  <p className="text-xs text-[#57534E] py-4 text-center">
-                    No subjects match this basket and stream filter.
-                  </p>
-                ) : (
-                  visibleSubjects.map((subject) => {
-                    const chosenBasket = selectedBasketOfSubject.get(subject.id);
-                    const isSelectedHere =
-                      activeBasketTab === 'all'
-                        ? Boolean(chosenBasket)
-                        : chosenBasket === activeBasketTab;
-                    const isLockedElsewhere =
-                      Boolean(chosenBasket) &&
-                      activeBasketTab !== 'all' &&
-                      chosenBasket !== activeBasketTab;
-                    const conflicts =
-                      isSelectedHere || isLockedElsewhere
-                        ? []
-                        : getConflictsForCandidate(subject);
-                    const hasConflict = conflicts.length > 0;
-                    const isDisabled = isLockedElsewhere || hasConflict;
+                {/* 3 Horizontal Searchable Subject Containers */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {SUBJECT_BASKETS.map((slot, index) => {
+                    const slotId = slot.id;
+                    const slotLabel = getStudentSlotLabel(slotId);
+                    const selectedId = selectedByBasket[slotId];
+                    const selectedSub = selectedId ? subjectById.get(selectedId) : undefined;
+                    const query = slotQueries[slotId];
+                    const isOpen = openSlot === slotId;
+                    const isMissingHighlighted = mandatoryWarning && !selectedSub;
+                    const dropdownData = isOpen ? getSlotDropdownData(slotId) : null;
+                    const allOptions = dropdownData
+                      ? [...dropdownData.streamSubjects, ...dropdownData.otherSubjects]
+                      : [];
 
                     return (
-                      <button
-                        key={subject.id}
-                        type="button"
-                        disabled={isDisabled}
-                        onClick={() => selectSubjectInBasket(subject)}
-                        className={`w-full min-h-[40px] px-3 py-2 rounded-lg border text-left text-sm flex items-center justify-between gap-2 transition-colors ${
-                          isSelectedHere
-                            ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] cursor-pointer'
-                            : isDisabled
-                            ? 'bg-[#FBF9F5] text-[#78716C] border-dashed border-[#D6CEBE] opacity-75 cursor-not-allowed'
-                            : 'bg-white text-[#1C1917] border-[#EBE6DF] hover:bg-[#FBF9F5] hover:border-[#D6CEBE] cursor-pointer'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <span className="truncate block font-medium">{subject.name}</span>
-                          {isLockedElsewhere && chosenBasket ? (
-                            <span className="text-[11px] text-[#B45309] block">
-                              Already selected in {getBasketLabel(chosenBasket)}
+                      <div key={slotId} className="relative">
+                        <div className="flex items-center justify-between text-xs mb-1.5">
+                          <label
+                            htmlFor={`subject-slot-input-${slotId}`}
+                            className="font-semibold text-[#1A1D20] dark:text-[#F1F5F9]"
+                          >
+                            {slotLabel}
+                          </label>
+                          {selectedSub ? (
+                            <span className="font-mono-tabular text-[11px] font-medium text-[#14532D] dark:text-[#4ADE80]">
+                              Code {selectedSub.code}
                             </span>
-                          ) : hasConflict ? (
-                            <span className="text-[11px] text-[#B45309] block">
-                              Conflicts with {conflicts.map((c) => c.name).join(', ')}
-                            </span>
-                          ) : activeBasketTab === 'all' ? (
+                          ) : (
                             <span
-                              className={`text-[11px] block ${
-                                isSelectedHere ? 'text-white/80' : 'text-[#78716C]'
+                              className={`text-[11px] font-medium ${
+                                isMissingHighlighted
+                                  ? 'text-[#B45309] dark:text-[#FBBF24]'
+                                  : 'text-[#6B7280] dark:text-[#64748B]'
                               }`}
                             >
-                              {formatSubjectBaskets(subject.baskets)}
-                              {chosenBasket ? ` · Selected in ${getBasketLabel(chosenBasket)}` : ''}
+                              Required
                             </span>
-                          ) : subject.baskets.length > 1 ? (
-                            <span
-                              className={`text-[11px] block ${
-                                isSelectedHere ? 'text-white/80' : 'text-[#78716C]'
-                              }`}
-                            >
-                              Also in{' '}
-                              {formatSubjectBaskets(
-                                subject.baskets.filter((b) => b !== activeBasketTab)
-                              )}
-                            </span>
-                          ) : null}
+                          )}
                         </div>
-                        <span
-                          className={`font-mono-tabular text-xs shrink-0 ${
-                            isSelectedHere ? 'text-white/80' : 'text-[#78716C]'
+
+                        {/* Searchable Container Box */}
+                        <div
+                          onClick={() => {
+                            if (!isOpen) {
+                              openSlotContainer(slotId);
+                            }
+                          }}
+                          className={`relative flex items-center rounded-lg border transition-colors ${
+                            isOpen
+                              ? 'bg-[#FFFFFF] dark:bg-[#0B111E] border-[#1E3A8A] dark:border-[#60A5FA]'
+                              : isMissingHighlighted
+                              ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#F59E0B] dark:border-[#D97706]'
+                              : selectedSub
+                              ? 'bg-[#F6F7F9] dark:bg-[#0F172A] border-[#D1D5DB] dark:border-[#334155]'
+                              : 'bg-[#F6F7F9] dark:bg-[#0B111E] border-[#E5E7EB] dark:border-[#334155] hover:border-[#D1D5DB] dark:hover:border-[#475569]'
                           }`}
                         >
-                          {subject.code}
-                        </span>
-                      </button>
+                          {selectedSub && !isOpen ? (
+                            <CheckCircle2
+                              className="w-4 h-4 text-[#14532D] dark:text-[#4ADE80] ml-3 shrink-0 pointer-events-none"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Search
+                              className="w-4 h-4 text-[#6B7280] dark:text-[#64748B] ml-3 shrink-0 pointer-events-none"
+                              aria-hidden="true"
+                            />
+                          )}
+
+                          {selectedSub && !isOpen ? (
+                            <button
+                              id={`subject-slot-input-${slotId}`}
+                              type="button"
+                              onClick={() => openSlotContainer(slotId)}
+                              className="flex-1 min-w-0 px-2.5 py-2.5 text-left text-sm font-medium text-[#1A1D20] dark:text-[#F1F5F9] truncate cursor-pointer focus:outline-none"
+                            >
+                              {selectedSub.name}
+                            </button>
+                          ) : (
+                            <input
+                              id={`subject-slot-input-${slotId}`}
+                              ref={(el) => {
+                                slotInputRefs.current[slotId] = el;
+                              }}
+                              type="text"
+                              value={query}
+                              onFocus={() => setOpenSlot(slotId)}
+                              onBlur={() =>
+                                setTimeout(
+                                  () => setOpenSlot((cur) => (cur === slotId ? null : cur)),
+                                  150
+                                )
+                              }
+                              onChange={(e) => {
+                                setSlotQueries((prev) => ({
+                                  ...prev,
+                                  [slotId]: e.target.value,
+                                }));
+                                setOpenSlot(slotId);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  setOpenSlot(null);
+                                  slotInputRefs.current[slotId]?.blur();
+                                } else if (e.key === 'Enter' && allOptions.length > 0) {
+                                  e.preventDefault();
+                                  const firstSelectable = allOptions.find((s) => {
+                                    const chosen = selectedBasketOfSubject.get(s.id);
+                                    if (chosen && chosen !== slotId) return false;
+                                    return getConflictsForSlotCandidate(s, slotId).length === 0;
+                                  });
+                                  if (firstSelectable) {
+                                    selectSubjectForSlot(firstSelectable, slotId);
+                                  }
+                                }
+                              }}
+                              placeholder={
+                                selectedSub
+                                  ? `${selectedSub.name} (type to change…)`
+                                  : `Choose subject ${index + 1}`
+                              }
+                              aria-label={`Choose subject ${index + 1}`}
+                              aria-expanded={isOpen}
+                              className="flex-1 min-w-0 px-2.5 py-2.5 text-sm bg-transparent text-[#1A1D20] dark:text-[#F1F5F9] placeholder:text-[#6B7280] dark:placeholder:text-[#64748B] focus:outline-none"
+                            />
+                          )}
+
+                          {(selectedSub || query) ? (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (query) {
+                                  setSlotQueries((prev) => ({ ...prev, [slotId]: '' }));
+                                  slotInputRefs.current[slotId]?.focus();
+                                } else {
+                                  clearSlot(slotId);
+                                }
+                              }}
+                              aria-label={
+                                query
+                                  ? `Clear ${slotLabel} search`
+                                  : `Clear ${selectedSub?.name ?? slotLabel}`
+                              }
+                              className="p-2 mr-1 text-[#6B7280] dark:text-[#64748B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <ChevronDown
+                              className={`w-4 h-4 mr-3 text-[#6B7280] dark:text-[#64748B] shrink-0 pointer-events-none transition-transform ${
+                                isOpen ? 'rotate-180' : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
+
+                        {/* In-Container Dropdown (Stream subjects first when not typing) */}
+                        {isOpen && dropdownData && (
+                          <div
+                            role="listbox"
+                            aria-label={`${slotLabel} options`}
+                            className="absolute z-30 left-0 right-0 mt-1.5 bg-[#FFFFFF] dark:bg-[#161F33] border border-[#D1D5DB] dark:border-[#334155] rounded-lg shadow-xl max-h-72 overflow-y-auto divide-y divide-[#E5E7EB] dark:divide-[#1E293B]"
+                          >
+                            {loading ? (
+                              <div className="px-3 py-3 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                                Loading subjects…
+                              </div>
+                            ) : allOptions.length === 0 ? (
+                              <div className="px-3 py-3 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                                {query.trim()
+                                  ? `No subjects matching "${query}" in ${slotLabel}.`
+                                  : `No subjects assigned to ${slotLabel} yet.`}
+                              </div>
+                            ) : dropdownData.isSearching || selectedStreamId === 'all' ? (
+                              allOptions.map((sub) => renderSlotSubjectOption(sub, slotId))
+                            ) : (
+                              <>
+                                {dropdownData.streamSubjects.length > 0 && (
+                                  <div>
+                                    <div className="px-3 py-1.5 text-[11px] font-semibold bg-[#F6F7F9] dark:bg-[#0F172A] text-[#1E3A8A] dark:text-[#60A5FA] sticky top-0 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+                                      {selectedStreamName} Subjects
+                                    </div>
+                                    <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
+                                      {dropdownData.streamSubjects.map((sub) =>
+                                        renderSlotSubjectOption(sub, slotId)
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {dropdownData.otherSubjects.length > 0 && (
+                                  <div>
+                                    <div className="px-3 py-1.5 text-[11px] font-semibold bg-[#F6F7F9] dark:bg-[#0F172A] text-[#5A626A] dark:text-[#94A3B8] sticky top-0 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+                                      Other Stream Subjects
+                                    </div>
+                                    <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
+                                      {dropdownData.otherSubjects.map((sub) =>
+                                        renderSlotSubjectOption(sub, slotId)
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     );
-                  })
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleVerifySelection}
-                className={`w-full mt-4 py-2.5 px-4 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
-                  isAllThreeSelected
-                    ? 'bg-[#14532D] text-white hover:bg-[#166534]'
-                    : 'bg-[#1E3A8A] text-white hover:bg-[#172E6E]'
-                }`}
-              >
-                {isAllThreeSelected
-                  ? '3 / 3 Basket Subjects Selected — Showing Eligibility'
-                  : `Check Eligibility (${selectedCount} / 3 Selected)`}
-              </button>
-            </div>
-          </aside>
-
-          {/* Right Zone: Matching Degree Programs */}
-          <div className="lg:col-span-8 space-y-5">
-            {/* Summary & Filter Strip */}
-            <div className="bg-white border border-[#EBE6DF] rounded-xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#EBE6DF]">
-                <div className="flex flex-wrap items-baseline gap-4 text-sm">
-                  {!isAllThreeSelected ? (
-                    <span className="text-[#57534E]">
-                      Showing{' '}
-                      <strong className="font-mono-tabular text-[#1C1917]">
-                        {filteredResults.length}
-                      </strong>{' '}
-                      courses ·{' '}
-                      <span className="text-[#B45309] font-medium">
-                        Select 3 subjects (1 per Basket) for eligibility results
-                      </span>
-                    </span>
-                  ) : (
-                    <>
-                      <span className="text-[#14532D] font-medium">
-                        <span className="font-mono-tabular font-semibold">
-                          {counts.eligible}
-                        </span>{' '}
-                        Eligible
-                      </span>
-                      {counts.nearMatch > 0 && (
-                        <>
-                          <span aria-hidden="true" className="text-[#D6CEBE]">
-                            ·
-                          </span>
-                          <span className="text-[#B45309]">
-                            <span className="font-mono-tabular font-semibold">
-                              {counts.nearMatch}
-                            </span>{' '}
-                            1 Subject Away
-                          </span>
-                        </>
-                      )}
-                      <span aria-hidden="true" className="text-[#D6CEBE]">
-                        ·
-                      </span>
-                      <span className="text-[#57534E]">
-                        <span className="font-mono-tabular text-[#1C1917]">
-                          {counts.eligibleUniversities}
-                        </span>{' '}
-                        Universities
-                      </span>
-                    </>
-                  )}
+                  })}
                 </div>
 
-                {isAllThreeSelected && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowNearMatches((prev) => !prev)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                        showNearMatches
-                          ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                          : 'bg-white text-[#57534E] border-[#EBE6DF] hover:text-[#1C1917]'
-                      }`}
-                    >
-                      {showNearMatches ? 'Showing' : 'Show'} 1-Subject-Away
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowIneligible((prev) => !prev)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                        showIneligible
-                          ? 'bg-[#F4F0E8] text-[#1C1917] border-[#D6CEBE]'
-                          : 'bg-white text-[#57534E] border-[#EBE6DF] hover:text-[#1C1917]'
-                      }`}
-                    >
-                      {showIneligible ? 'Showing' : 'Show'} Non-Matching
-                    </button>
+                {mandatoryWarning && !isAllThreeSelected && (
+                  <div className="text-xs text-[#92400E] dark:text-[#FDE68A] bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-3.5 py-2.5">
+                    Please choose{' '}
+                    <strong>
+                      {missingBasketIds.map((id) => getStudentSlotLabel(id)).join(', ')}
+                    </strong>{' '}
+                    to complete your 3-subject eligibility check.
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* Course Search with Typeahead Suggestions + University Filter */}
-              <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-[#78716C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    ref={courseInputRef}
-                    type="text"
-                    value={courseSearch}
-                    onFocus={() => setCourseSuggestionsOpen(true)}
-                    onBlur={() => setTimeout(() => setCourseSuggestionsOpen(false), 150)}
-                    onChange={(e) => {
-                      setCourseSearch(e.target.value);
-                      setCourseSuggestionsOpen(true);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') {
-                        setCourseSuggestionsOpen(false);
-                      } else if (e.key === 'Enter' && courseSuggestions.length > 0) {
-                        e.preventDefault();
-                        const top = courseSuggestions[0];
-                        setCourseSearch(top.course.name);
-                        setExpandedCourseId(top.course.id);
-                        setCourseSuggestionsOpen(false);
-                      }
-                    }}
-                    placeholder="Type degree name, code, or university…"
-                    aria-label="Search degree programs"
-                    aria-expanded={courseSuggestionsOpen && courseSuggestions.length > 0}
-                    className="w-full pl-9 pr-8 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#1E3A8A]"
-                  />
-                  {courseSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCourseSearch('');
-                        setCourseSuggestionsOpen(false);
-                      }}
-                      aria-label="Clear course search"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+            {/* Full-Width Matching Degree Programs Section */}
+            <div className="space-y-5">
+              {/* Summary & Filter Strip */}
+              <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 transition-colors duration-200">
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+                  <div className="flex flex-wrap items-baseline gap-4 text-sm">
+                    {!isAllThreeSelected ? (
+                      <span className="text-[#5A626A] dark:text-[#94A3B8]">
+                        Showing{' '}
+                        <strong className="font-mono-tabular text-[#1A1D20] dark:text-[#F1F5F9]">
+                          {filteredResults.length}
+                        </strong>{' '}
+                        courses ·{' '}
+                        <span className="text-[#B45309] dark:text-[#FBBF24] font-medium">
+                          Select all 3 subjects above for eligibility results
+                        </span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-[#14532D] dark:text-[#4ADE80] font-medium">
+                          <span className="font-mono-tabular font-semibold">
+                            {counts.eligible}
+                          </span>{' '}
+                          Eligible
+                        </span>
+                        {counts.nearMatch > 0 && (
+                          <>
+                            <span aria-hidden="true" className="text-[#D1D5DB] dark:text-[#334155]">
+                              ·
+                            </span>
+                            <span className="text-[#B45309] dark:text-[#FBBF24] font-medium">
+                              <span className="font-mono-tabular font-semibold">
+                                {counts.nearMatch}
+                              </span>{' '}
+                              1 Subject Away
+                            </span>
+                          </>
+                        )}
+                        <span aria-hidden="true" className="text-[#D1D5DB] dark:text-[#334155]">
+                          ·
+                        </span>
+                        <span className="text-[#5A626A] dark:text-[#94A3B8]">
+                          <span className="font-mono-tabular text-[#1A1D20] dark:text-[#F1F5F9] font-medium">
+                            {counts.eligibleUniversities}
+                          </span>{' '}
+                          Universities
+                        </span>
+                      </>
+                    )}
+                  </div>
 
-                  {/* Course Typeahead Suggestions Dropdown */}
-                  {courseSuggestionsOpen && courseSearch.trim().length > 0 && (
-                    <div
-                      role="listbox"
-                      aria-label="Course suggestions"
-                      className="absolute z-20 left-0 right-0 mt-1 bg-white border border-[#D6CEBE] rounded-lg shadow-lg max-h-64 overflow-y-auto divide-y divide-[#EBE6DF]"
-                    >
-                      {courseSuggestions.length === 0 ? (
-                        <div className="px-3 py-2.5 text-xs text-[#57534E]">
-                          No degree courses matching "{courseSearch}"
-                        </div>
-                      ) : (
-                        courseSuggestions.map((item) => (
-                          <button
-                            key={item.course.id}
-                            type="button"
-                            role="option"
-                            aria-selected={expandedCourseId === item.course.id}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              setCourseSearch(item.course.name);
-                              setExpandedCourseId(item.course.id);
-                              setCourseSuggestionsOpen(false);
-                            }}
-                            className="w-full px-3 py-2.5 text-left text-xs hover:bg-[#FBF9F5] flex items-center justify-between gap-2 cursor-pointer"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-medium text-[#1C1917] truncate">
-                                {item.course.name}
-                              </p>
-                              <p className="text-[11px] text-[#57534E] truncate">
-                                {item.university?.shortCode ?? item.course.universityId} · Code{' '}
-                                {item.course.courseCode}
-                              </p>
-                            </div>
-                            {isAllThreeSelected && (
-                              <span
-                                className={`text-[11px] font-medium shrink-0 ${
-                                  item.status === 'eligible'
-                                    ? 'text-[#14532D]'
-                                    : item.status === 'near-match'
-                                    ? 'text-[#B45309]'
-                                    : 'text-[#78716C]'
-                                }`}
-                              >
-                                {item.status === 'eligible'
-                                  ? 'Eligible'
-                                  : item.status === 'near-match'
-                                  ? '1 Away'
-                                  : 'Not Eligible'}
-                              </span>
-                            )}
-                          </button>
-                        ))
-                      )}
+                  {isAllThreeSelected && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowNearMatches((prev) => !prev)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                          showNearMatches
+                            ? 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FBBF24] border-[#FDE68A] dark:border-[#92400E]'
+                            : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        {showNearMatches ? 'Showing' : 'Show'} 1-Subject-Away
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowIneligible((prev) => !prev)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                          showIneligible
+                            ? 'bg-[#EFF1F5] dark:bg-[#1E293B] text-[#1A1D20] dark:text-[#F1F5F9] border-[#D1D5DB] dark:border-[#334155]'
+                            : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        {showIneligible ? 'Showing' : 'Show'} Non-Matching
+                      </button>
                     </div>
                   )}
                 </div>
 
-                <select
-                  value={universityFilter}
-                  onChange={(e) => setUniversityFilter(e.target.value)}
-                  aria-label="Filter by university"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
-                >
-                  <option value="all">All Universities ({catalog.universities.length})</option>
-                  {catalog.universities.map((uni) => (
-                    <option key={uni.id} value={uni.id}>
-                      {uni.shortCode} — {uni.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Mandatory 3-Basket Banner when incomplete */}
-            {!loading && !isAllThreeSelected && (
-              <div className="bg-[#FBF9F5] border border-[#D6CEBE] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs text-[#57534E]">
-                  <span className="font-semibold text-[#1C1917]">
-                    3-Basket Selection Incomplete ({selectedCount}/3):
-                  </span>{' '}
-                  Choose 1 subject from{' '}
-                  {missingBasketIds.map((id) => getBasketLabel(id)).join(', ')} to evaluate your degree eligibility.
-                </div>
-                {missingBasketIds[0] && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveBasketTab(missingBasketIds[0])}
-                    className="px-3 py-1.5 text-xs font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] cursor-pointer shrink-0"
-                  >
-                    Select {getBasketLabel(missingBasketIds[0])} →
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Results List */}
-            {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-28 bg-white border border-[#EBE6DF] rounded-xl animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : filteredResults.length === 0 ? (
-              <div className="bg-white border border-[#EBE6DF] rounded-xl p-10 text-center">
-                <h3 className="font-display text-xl font-medium text-[#1C1917] mb-2">
-                  No degree programs match this combination
-                </h3>
-                <p className="text-sm text-[#57534E] max-w-md mx-auto mb-5">
-                  Try switching to All Streams, enabling 1-Subject-Away suggestions, or changing one of your 3 Basket subjects.
-                </p>
-                <div className="flex flex-wrap justify-center gap-3">
-                  {!showNearMatches && (
-                    <button
-                      type="button"
-                      onClick={() => setShowNearMatches(true)}
-                      className="px-4 py-2 text-xs font-medium bg-white border border-[#D6CEBE] text-[#1C1917] rounded-lg hover:bg-[#F4F0E8] cursor-pointer"
-                    >
-                      Show 1-Subject-Away
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="px-4 py-2 text-xs font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] cursor-pointer"
-                  >
-                    Reset Selection
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredResults.map((result) => {
-                  const isExpanded = expandedCourseId === result.course.id;
-                  const uni = result.university;
-                  const streamLabels = result.course.allowedStreamIds
-                    .map((id) => streamById.get(id) ?? id)
-                    .join(', ');
-
-                  return (
-                    <article
-                      key={result.course.id}
-                      className="bg-white border border-[#EBE6DF] rounded-xl transition-colors hover:border-[#D6CEBE]"
-                    >
+                {/* Course Search with Typeahead Suggestions + University Filter */}
+                <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#6B7280] dark:text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={courseInputRef}
+                      type="text"
+                      value={courseSearch}
+                      onFocus={() => setCourseSuggestionsOpen(true)}
+                      onBlur={() => setTimeout(() => setCourseSuggestionsOpen(false), 150)}
+                      onChange={(e) => {
+                        setCourseSearch(e.target.value);
+                        setCourseSuggestionsOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          setCourseSuggestionsOpen(false);
+                        } else if (e.key === 'Enter' && courseSuggestions.length > 0) {
+                          e.preventDefault();
+                          const top = courseSuggestions[0];
+                          setCourseSearch(top.course.name);
+                          setExpandedCourseId(top.course.id);
+                          setCourseSuggestionsOpen(false);
+                        }
+                      }}
+                      placeholder="Type degree name, code, or university…"
+                      aria-label="Search degree programs"
+                      aria-expanded={courseSuggestionsOpen && courseSuggestions.length > 0}
+                      className="w-full pl-9 pr-8 py-2 text-sm bg-[#F6F7F9] dark:bg-[#0B111E] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#1A1D20] dark:text-[#F1F5F9] placeholder:text-[#6B7280] dark:placeholder:text-[#64748B] focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#60A5FA]"
+                    />
+                    {courseSearch && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedCourseId(isExpanded ? null : result.course.id)
-                        }
-                        className="w-full text-left p-5 sm:p-6 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] rounded-xl"
+                        onClick={() => {
+                          setCourseSearch('');
+                          setCourseSuggestionsOpen(false);
+                        }}
+                        aria-label="Clear course search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] dark:text-[#64748B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] cursor-pointer"
                       >
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E] mb-2">
-                          <span className="font-mono-tabular font-medium text-[#1C1917]">
-                            {uni?.shortCode ?? 'UNI'}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{uni?.name ?? result.course.universityId}</span>
-                          {result.course.facultyName && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>{result.course.facultyName}</span>
-                            </>
-                          )}
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular">
-                            Code {result.course.courseCode}
-                          </span>
-                        </div>
-
-                        <div className="flex items-start justify-between gap-4">
-                          <h3 className="font-display text-xl font-medium text-[#1C1917]">
-                            {result.course.name}
-                          </h3>
-                          <span className="text-[#57534E] shrink-0 mt-1">
-                            {isExpanded ? (
-                              <ChevronUp className="w-4 h-4" />
-                            ) : (
-                              <ChevronDown className="w-4 h-4" />
-                            )}
-                          </span>
-                        </div>
-
-                        {/* Status & Pathway Summary */}
-                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-                          {!isAllThreeSelected ? (
-                            <span className="text-[#57534E]">
-                              Streams: {streamLabels || 'Any Stream'} ·{' '}
-                              {result.course.pathways.length} 3-basket pathway
-                              {result.course.pathways.length === 1 ? '' : 's'}
-                            </span>
-                          ) : result.status === 'eligible' ? (
-                            <span className="inline-flex items-center gap-1.5 text-[#14532D] font-medium">
-                              <CheckCircle2 className="w-4 h-4 shrink-0" />
-                              <span>Eligible</span>
-                              <span className="font-normal text-[#57534E]">
-                                — {result.bestPathway?.summaryText}
-                              </span>
-                            </span>
-                          ) : result.status === 'near-match' ? (
-                            <span className="inline-flex items-center gap-1.5 text-[#B45309] font-medium">
-                              <AlertCircle className="w-4 h-4 shrink-0" />
-                              <span>1 Subject Away</span>
-                              <span className="font-normal text-[#57534E]">
-                                — {result.bestPathway?.summaryText}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 text-[#57534E] font-medium">
-                              <X className="w-4 h-4 shrink-0" />
-                              <span>Not Eligible</span>
-                              <span className="font-normal text-[#57534E]">
-                                —{' '}
-                                {result.bestPathway?.summaryText ??
-                                  'Does not match selected stream or 3-basket subjects'}
-                              </span>
-                            </span>
-                          )}
-                        </div>
+                        <X className="w-3.5 h-3.5" />
                       </button>
+                    )}
 
-                      {/* Expanded Details */}
-                      {isExpanded && (
-                        <div className="px-5 sm:px-6 pb-6 pt-4 border-t border-[#EBE6DF] space-y-4">
-                          {result.course.overview && (
-                            <p className="text-sm text-[#57534E] leading-relaxed">
-                              {result.course.overview}
+                    {/* Course Typeahead Suggestions Dropdown */}
+                    {courseSuggestionsOpen && courseSearch.trim().length > 0 && (
+                      <div
+                        role="listbox"
+                        aria-label="Course suggestions"
+                        className="absolute z-20 left-0 right-0 mt-1 bg-[#FFFFFF] dark:bg-[#161F33] border border-[#D1D5DB] dark:border-[#334155] rounded-lg shadow-lg max-h-64 overflow-y-auto divide-y divide-[#E5E7EB] dark:divide-[#1E293B]"
+                      >
+                        {courseSuggestions.length === 0 ? (
+                          <div className="px-3 py-2.5 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                            No degree courses matching "{courseSearch}"
+                          </div>
+                        ) : (
+                          courseSuggestions.map((item) => (
+                            <button
+                              key={item.course.id}
+                              type="button"
+                              role="option"
+                              aria-selected={expandedCourseId === item.course.id}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setCourseSearch(item.course.name);
+                                setExpandedCourseId(item.course.id);
+                                setCourseSuggestionsOpen(false);
+                              }}
+                              className="w-full px-3 py-2.5 text-left text-xs hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B] flex items-center justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-[#1A1D20] dark:text-[#F1F5F9] truncate">
+                                  {item.course.name}
+                                </p>
+                                <p className="text-[11px] text-[#5A626A] dark:text-[#94A3B8] truncate">
+                                  {item.university?.name ?? item.course.universityId} ({item.university?.shortCode ?? item.course.universityId}) · Code{' '}
+                                  {item.course.courseCode}
+                                </p>
+                              </div>
+                              {isAllThreeSelected && (
+                                <span
+                                  className={`text-[11px] font-medium shrink-0 ${
+                                    item.status === 'eligible'
+                                      ? 'text-[#14532D] dark:text-[#4ADE80]'
+                                      : item.status === 'near-match'
+                                      ? 'text-[#B45309] dark:text-[#FBBF24]'
+                                      : 'text-[#6B7280] dark:text-[#94A3B8]'
+                                  }`}
+                                >
+                                  {item.status === 'eligible'
+                                    ? 'Eligible'
+                                    : item.status === 'near-match'
+                                    ? '1 Away'
+                                    : 'Not Eligible'}
+                                </span>
+                              )}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <select
+                    value={universityFilter}
+                    onChange={(e) => setUniversityFilter(e.target.value)}
+                    aria-label="Filter by university"
+                    className="w-full px-3 py-2 text-sm bg-[#F6F7F9] dark:bg-[#0B111E] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#1A1D20] dark:text-[#F1F5F9] focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#60A5FA]"
+                  >
+                    <option value="all">All Universities ({catalog.universities.length})</option>
+                    {catalog.universities.map((uni) => (
+                      <option key={uni.id} value={uni.id}>
+                        {uni.shortCode} — {uni.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Mandatory 3-Subject Banner when incomplete */}
+              {!loading && !isAllThreeSelected && (
+                <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-[#334155] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                    <span className="font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
+                      3-Subject Selection Incomplete ({selectedCount}/3):
+                    </span>{' '}
+                    Choose{' '}
+                    {missingBasketIds.map((id) => getStudentSlotLabel(id)).join(', ')} to evaluate your degree eligibility.
+                  </div>
+                  {missingBasketIds[0] && (
+                    <button
+                      type="button"
+                      onClick={() => openSlotContainer(missingBasketIds[0])}
+                      className="px-3 py-1.5 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg cursor-pointer shrink-0 transition-colors"
+                    >
+                      Choose {getStudentSlotLabel(missingBasketIds[0])} →
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Results List */}
+              {loading ? (
+                <div className="space-y-3">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="h-28 bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : filteredResults.length === 0 ? (
+                <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 text-center">
+                  <h3 className="font-display text-xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-2">
+                    No degree programs match this combination
+                  </h3>
+                  <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] max-w-md mx-auto mb-5">
+                    Try switching to All Streams, enabling 1-Subject-Away suggestions, or changing one of your 3 chosen subjects.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {!showNearMatches && (
+                      <button
+                        type="button"
+                        onClick={() => setShowNearMatches(true)}
+                        className="px-4 py-2 text-xs font-medium bg-[#FFFFFF] dark:bg-[#0F172A] border border-[#D1D5DB] dark:border-[#334155] text-[#1A1D20] dark:text-[#F1F5F9] rounded-lg hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B] cursor-pointer"
+                      >
+                        Show 1-Subject-Away
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="px-4 py-2 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg cursor-pointer"
+                    >
+                      Reset Selection
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredResults.map((result) => {
+                    const isExpanded = expandedCourseId === result.course.id;
+                    const uni = result.university;
+                    const streamLabels = result.course.allowedStreamIds
+                      .map((id) => streamById.get(id) ?? id)
+                      .join(', ');
+                    const summaryText = result.bestPathway?.summaryText
+                      ? formatVisitorSummaryText(result.bestPathway.summaryText)
+                      : undefined;
+
+                    return (
+                      <article
+                        key={result.course.id}
+                        className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl transition-colors hover:border-[#D1D5DB] dark:hover:border-[#334155]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedCourseId(isExpanded ? null : result.course.id)
+                          }
+                          className="w-full text-left p-5 sm:p-6 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] rounded-xl"
+                        >
+                          {/* Highlighted University Line + Secondary Metadata */}
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-2">
+                            <p className="text-sm font-semibold text-[#1E3A8A] dark:text-[#60A5FA] tracking-tight">
+                              {uni?.name ?? result.course.universityId}
+                              {uni?.shortCode && (
+                                <span className="ml-1.5 font-mono-tabular text-xs font-medium text-[#5A626A] dark:text-[#94A3B8]">
+                                  ({uni.shortCode})
+                                </span>
+                              )}
                             </p>
-                          )}
-
-                          <div className="flex flex-wrap gap-6 text-xs text-[#57534E]">
-                            <div>
-                              <span className="block text-[#78716C] mb-0.5">
-                                Allowed Streams
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                              {result.course.facultyName && (
+                                <>
+                                  <span>{result.course.facultyName}</span>
+                                  <span aria-hidden="true">·</span>
+                                </>
+                              )}
+                              <span className="font-mono-tabular">
+                                Code {result.course.courseCode}
                               </span>
-                              <span className="text-[#1C1917] font-medium">
-                                {streamLabels || 'Open'}
-                              </span>
+                              {result.course.durationYears && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono-tabular font-medium text-[#D97706] dark:text-[#FBBF24]">
+                                    {result.course.durationYears} Years
+                                  </span>
+                                </>
+                              )}
                             </div>
-                            {result.course.durationYears && (
-                              <div>
-                                <span className="block text-[#78716C] mb-0.5">
-                                  Duration
-                                </span>
-                                <span className="font-mono-tabular text-[#1C1917] font-medium">
-                                  {result.course.durationYears} Years
-                                </span>
-                              </div>
-                            )}
-                            {result.course.medium && (
-                              <div>
-                                <span className="block text-[#78716C] mb-0.5">
-                                  Medium
-                                </span>
-                                <span className="text-[#1C1917] font-medium">
-                                  {result.course.medium}
-                                </span>
-                              </div>
-                            )}
                           </div>
 
-                          {isAllThreeSelected &&
-                            result.bestPathway?.exclusionConflicts &&
-                            result.bestPathway.exclusionConflicts.length > 0 && (
-                              <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3.5 py-2.5 text-xs text-[#92400E]">
-                                <span className="font-semibold">Combination Conflict:</span>{' '}
-                                {result.bestPathway.summaryText}
-                              </div>
+                          <div className="flex items-start justify-between gap-4">
+                            <h3 className="font-display text-xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
+                              {result.course.name}
+                            </h3>
+                            <span className="text-[#5A626A] dark:text-[#94A3B8] shrink-0 mt-1">
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4" />
+                              )}
+                            </span>
+                          </div>
+
+                          {/* Status & Pathway Summary */}
+                          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+                            {!isAllThreeSelected ? (
+                              <span className="text-[#5A626A] dark:text-[#94A3B8]">
+                                Streams: {streamLabels || 'Any Stream'} ·{' '}
+                                {result.course.pathways.length} subject pathway
+                                {result.course.pathways.length === 1 ? '' : 's'}
+                              </span>
+                            ) : result.status === 'eligible' ? (
+                              <span className="inline-flex items-center gap-1.5 text-[#14532D] dark:text-[#4ADE80] font-medium">
+                                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                <span>Eligible</span>
+                                {summaryText && (
+                                  <span className="font-normal text-[#5A626A] dark:text-[#94A3B8]">
+                                    — {summaryText}
+                                  </span>
+                                )}
+                              </span>
+                            ) : result.status === 'near-match' ? (
+                              <span className="inline-flex items-center gap-1.5 text-[#B45309] dark:text-[#FBBF24] font-medium">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                <span>1 Subject Away</span>
+                                {summaryText && (
+                                  <span className="font-normal text-[#5A626A] dark:text-[#94A3B8]">
+                                    — {summaryText}
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 text-[#5A626A] dark:text-[#94A3B8] font-medium">
+                                <X className="w-4 h-4 shrink-0" />
+                                <span>Not Eligible</span>
+                                <span className="font-normal text-[#5A626A] dark:text-[#94A3B8]">
+                                  —{' '}
+                                  {summaryText ??
+                                    'Does not match selected stream or 3 subjects'}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        </button>
+
+                        {/* Expanded Details */}
+                        {isExpanded && (
+                          <div className="px-5 sm:px-6 pb-6 pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-4">
+                            {result.course.overview && (
+                              <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
+                                {result.course.overview}
+                              </p>
                             )}
 
-                          {result.course.excludedSubjectGroups &&
-                            result.course.excludedSubjectGroups.length > 0 && (
+                            <div className="flex flex-wrap gap-6 text-xs text-[#5A626A] dark:text-[#94A3B8]">
                               <div>
-                                <h4 className="text-xs uppercase tracking-wider text-[#57534E] mb-1.5">
-                                  Subject Combination Restrictions (At Most 1 per Group)
-                                </h4>
-                                <ul className="space-y-1 text-xs text-[#57534E]">
-                                  {result.course.excludedSubjectGroups.map((group, gIdx) => (
-                                    <li key={gIdx}>
-                                      <span className="font-medium text-[#1C1917]">
-                                        {group.label}:
-                                      </span>{' '}
-                                      {group.subjectIds
-                                        .map((id) => subjectById.get(id)?.name ?? id)
-                                        .join(' / ')}
-                                    </li>
-                                  ))}
-                                </ul>
+                                <span className="block text-[#6B7280] dark:text-[#64748B] mb-0.5">
+                                  Allowed Streams
+                                </span>
+                                <span className="text-[#1A1D20] dark:text-[#F1F5F9] font-medium">
+                                  {streamLabels || 'Open'}
+                                </span>
                               </div>
-                            )}
+                              {result.course.durationYears && (
+                                <div>
+                                  <span className="block text-[#6B7280] dark:text-[#64748B] mb-0.5">
+                                    Duration
+                                  </span>
+                                  <span className="font-mono-tabular text-[#D97706] dark:text-[#FBBF24] font-medium">
+                                    {result.course.durationYears} Years
+                                  </span>
+                                </div>
+                              )}
+                              {result.course.medium && (
+                                <div>
+                                  <span className="block text-[#6B7280] dark:text-[#64748B] mb-0.5">
+                                    Medium
+                                  </span>
+                                  <span className="text-[#1A1D20] dark:text-[#F1F5F9] font-medium">
+                                    {result.course.medium}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
 
-                          <div>
-                            <h4 className="text-xs uppercase tracking-wider text-[#57534E] mb-2">
-                              Accepted 3-Basket Subject Pathways
-                            </h4>
-                            <div className="space-y-3">
-                              {result.course.pathways.map((pathway, idx) => {
-                                const combos = generateValidCombinationsPreview(
-                                  pathway,
-                                  subjectById,
-                                  6,
-                                  result.course.excludedSubjectGroups
-                                );
-                                const totalCombos = countTotalBasketCombinations(
-                                  pathway,
-                                  allCatalogSubjectIds,
-                                  result.course.excludedSubjectGroups,
-                                  subjectById
-                                );
-                                const pathwayEval = isAllThreeSelected
-                                  ? evaluatePathway(
-                                      pathway,
-                                      selectedStreamId,
-                                      selectedByBasket,
-                                      subjectById,
-                                      streamById,
-                                      result.course.excludedSubjectGroups
-                                    )
-                                  : null;
-                                const conflictingSet = new Set(
-                                  pathwayEval?.exclusionConflicts?.flatMap(
-                                    (c) => c.conflictingSubjectIds
-                                  ) ?? []
-                                );
-                                return (
-                                  <div
-                                    key={idx}
-                                    className="bg-[#FBF9F5] border border-[#EBE6DF] rounded-lg px-4 py-3 text-xs space-y-2.5"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className="font-medium text-[#1C1917]">
-                                        {pathway.label || `Pathway ${idx + 1}`}
-                                      </p>
-                                      {totalCombos > 0 && (
-                                        <span className="font-mono-tabular text-[11px] text-[#57534E]">
-                                          {totalCombos} combination{totalCombos === 1 ? '' : 's'}
-                                        </span>
+                            {isAllThreeSelected &&
+                              result.bestPathway?.exclusionConflicts &&
+                              result.bestPathway.exclusionConflicts.length > 0 &&
+                              summaryText && (
+                                <div className="bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-3.5 py-2.5 text-xs text-[#92400E] dark:text-[#FDE68A]">
+                                  <span className="font-semibold">Combination Conflict:</span>{' '}
+                                  {summaryText}
+                                </div>
+                              )}
+
+                            {result.course.excludedSubjectGroups &&
+                              result.course.excludedSubjectGroups.length > 0 && (
+                                <div>
+                                  <h4 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8] mb-1.5">
+                                    Subject Combination Restrictions (At Most 1 per Group)
+                                  </h4>
+                                  <ul className="space-y-1 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                                    {result.course.excludedSubjectGroups.map((group, gIdx) => (
+                                      <li key={gIdx}>
+                                        <span className="font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                                          {group.label}:
+                                        </span>{' '}
+                                        {group.subjectIds
+                                          .map((id) => subjectById.get(id)?.name ?? id)
+                                          .join(' / ')}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                            <div>
+                              <h4 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8] mb-2">
+                                Accepted 3-Subject Pathways
+                              </h4>
+                              <div className="space-y-3">
+                                {result.course.pathways.map((pathway, idx) => {
+                                  const totalCombos = countTotalBasketCombinations(
+                                    pathway,
+                                    allCatalogSubjectIds,
+                                    result.course.excludedSubjectGroups,
+                                    subjectById
+                                  );
+                                  const pathwayEval = isAllThreeSelected
+                                    ? evaluatePathway(
+                                        pathway,
+                                        selectedStreamId,
+                                        selectedByBasket,
+                                        subjectById,
+                                        streamById,
+                                        result.course.excludedSubjectGroups
+                                      )
+                                    : null;
+                                  const conflictingSet = new Set(
+                                    pathwayEval?.exclusionConflicts?.flatMap(
+                                      (c) => c.conflictingSubjectIds
+                                    ) ?? []
+                                  );
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className="bg-[#F6F7F9] dark:bg-[#0B111E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-lg px-4 py-3 text-xs space-y-2.5"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                                          {formatVisitorSummaryText(
+                                            pathway.label || `Pathway ${idx + 1}`
+                                          )}
+                                        </p>
+                                        {totalCombos > 0 && (
+                                          <span className="font-mono-tabular text-[11px] text-[#5A626A] dark:text-[#94A3B8]">
+                                            {totalCombos} combination{totalCombos === 1 ? '' : 's'}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      {hasBasketPools(pathway) && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                          {SUBJECT_BASKETS.map((b) => {
+                                            const poolIds = getPathwayBasketPool(pathway, b.id);
+                                            const isAllMode = isAllSubjectsPool(poolIds);
+                                            const basketDetail = pathwayEval?.basketDetails.find(
+                                              (d) => d.basketId === b.id
+                                            );
+                                            const chosen =
+                                              basketDetail?.selectedSubjectId ??
+                                              selectedByBasket[b.id];
+                                            const isMatched = basketDetail
+                                              ? basketDetail.status === 'matched'
+                                              : isAllMode
+                                              ? Boolean(chosen)
+                                              : Boolean(chosen && poolIds.includes(chosen));
+                                            const isConflicting = Boolean(
+                                              isAllThreeSelected &&
+                                                chosen &&
+                                                conflictingSet.has(chosen)
+                                            );
+                                            const chosenSubject =
+                                              isAllThreeSelected && chosen
+                                                ? subjectById.get(chosen)
+                                                : undefined;
+                                            const matchedSubject =
+                                              isMatched && !isConflicting ? chosenSubject : undefined;
+                                            return (
+                                              <div
+                                                key={b.id}
+                                                className={`rounded-md border px-2.5 py-2 ${
+                                                  isConflicting
+                                                    ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E]'
+                                                    : isAllThreeSelected && isMatched
+                                                    ? 'bg-[#F0FDF4] dark:bg-[#052E16]/50 border-[#BBF7D0] dark:border-[#166534]'
+                                                    : 'bg-[#FFFFFF] dark:bg-[#131C2E] border-[#E5E7EB] dark:border-[#1E293B]'
+                                                }`}
+                                              >
+                                                <p className="font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-1">
+                                                  {getStudentSlotLabel(b.id)} (
+                                                  {isAllMode
+                                                    ? `All ${catalog.subjects.length}`
+                                                    : poolIds.length}
+                                                  )
+                                                </p>
+                                                {isConflicting && chosenSubject ? (
+                                                  <p className="text-[11px] font-medium text-[#B45309] dark:text-[#FBBF24] mb-1">
+                                                    Conflict: {chosenSubject.name}
+                                                  </p>
+                                                ) : (
+                                                  matchedSubject && (
+                                                    <p className="text-[11px] font-medium text-[#14532D] dark:text-[#4ADE80] mb-1">
+                                                      Matched: {matchedSubject.name}
+                                                    </p>
+                                                  )
+                                                )}
+                                                <p className="text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
+                                                  {isAllMode
+                                                    ? 'All A/L Subjects (existing & future)'
+                                                    : poolIds.length > 0
+                                                    ? poolIds
+                                                        .map((id) => subjectById.get(id)?.name ?? id)
+                                                        .join(', ')
+                                                    : '—'}
+                                                </p>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
                                       )}
                                     </div>
-
-                                    {hasBasketPools(pathway) && (
-                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                        {SUBJECT_BASKETS.map((b) => {
-                                          const poolIds = getPathwayBasketPool(pathway, b.id);
-                                          const isAllMode = isAllSubjectsPool(poolIds);
-                                          const basketDetail = pathwayEval?.basketDetails.find(
-                                            (d) => d.basketId === b.id
-                                          );
-                                          const chosen =
-                                            basketDetail?.selectedSubjectId ??
-                                            selectedByBasket[b.id];
-                                          const isMatched = basketDetail
-                                            ? basketDetail.status === 'matched'
-                                            : isAllMode
-                                            ? Boolean(chosen)
-                                            : Boolean(chosen && poolIds.includes(chosen));
-                                          const isConflicting = Boolean(
-                                            isAllThreeSelected &&
-                                              chosen &&
-                                              conflictingSet.has(chosen)
-                                          );
-                                          const chosenSubject =
-                                            isAllThreeSelected && chosen
-                                              ? subjectById.get(chosen)
-                                              : undefined;
-                                          const matchedSubject =
-                                            isMatched && !isConflicting ? chosenSubject : undefined;
-                                          return (
-                                            <div
-                                              key={b.id}
-                                              className={`rounded-md border px-2.5 py-2 ${
-                                                isConflicting
-                                                  ? 'bg-[#FFFBEB] border-[#FDE68A]'
-                                                  : isAllThreeSelected && isMatched
-                                                  ? 'bg-[#F0FDF4] border-[#BBF7D0]'
-                                                  : 'bg-white border-[#EBE6DF]'
-                                              }`}
-                                            >
-                                              <p className="font-semibold text-[#1C1917] mb-1">
-                                                {b.label} (
-                                                {isAllMode
-                                                  ? `All ${catalog.subjects.length}`
-                                                  : poolIds.length}
-                                                )
-                                              </p>
-                                              {isConflicting && chosenSubject ? (
-                                                <p className="text-[11px] font-medium text-[#B45309] mb-1">
-                                                  Conflict: {chosenSubject.name}
-                                                </p>
-                                              ) : (
-                                                matchedSubject && (
-                                                  <p className="text-[11px] font-medium text-[#14532D] mb-1">
-                                                    Matched: {matchedSubject.name}
-                                                  </p>
-                                                )
-                                              )}
-                                              <p className="text-[#57534E] leading-relaxed">
-                                                {isAllMode
-                                                  ? 'All A/L Subjects (existing & future)'
-                                                  : poolIds.length > 0
-                                                  ? poolIds
-                                                      .map((id) => subjectById.get(id)?.name ?? id)
-                                                      .join(', ')
-                                                  : '—'}
-                                              </p>
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-
-                                    {combos.length > 0 && (
-                                      <ul className="space-y-1 text-[#57534E] pt-1 border-t border-[#EBE6DF]">
-                                        {combos.map((combo, cIdx) => (
-                                          <li key={cIdx}>· {combo}</li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                                  );
+                                })}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </section>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+    </div>
   );
 }

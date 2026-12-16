@@ -50,6 +50,41 @@ export function formatSubjectBaskets(baskets: SubjectBasketId[]): string {
   return sorted.map((b) => getBasketLabel(b)).join(', ');
 }
 
+export function getStudentSlotLabel(basketId: SubjectBasketId): string {
+  switch (basketId) {
+    case 'basket-1':
+      return 'Subject 1';
+    case 'basket-2':
+      return 'Subject 2';
+    case 'basket-3':
+      return 'Subject 3';
+  }
+}
+
+export function getStudentSlotShortLabel(basketId: SubjectBasketId): string {
+  switch (basketId) {
+    case 'basket-1':
+      return 'S1';
+    case 'basket-2':
+      return 'S2';
+    case 'basket-3':
+      return 'S3';
+  }
+}
+
+export function formatStudentSlots(baskets: SubjectBasketId[]): string {
+  const sorted = sortBasketIds(baskets);
+  return sorted.map((b) => getStudentSlotLabel(b)).join(', ');
+}
+
+export function formatVisitorSummaryText(summaryText: string): string {
+  return summaryText
+    .replace(/\bBasket\s+([123])\s+subject\b/gi, 'Subject $1')
+    .replace(/\bBasket\s+([123])\b/gi, 'Subject $1')
+    .replace(/\b3-?[Bb]askets?\b/g, '3-Subject')
+    .replace(/\b3\s+[Bb]askets\b/g, '3 Subjects');
+}
+
 export const ALL_SUBJECTS_WILDCARD = '__ALL_SUBJECTS__';
 
 export function isAllSubjectsPool(ids: readonly string[] | undefined): boolean {

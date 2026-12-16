@@ -24,21 +24,21 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#FBF9F5] text-[#1C1917] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-[#EBE6DF] rounded-xl p-8">
-            <p className="text-xs uppercase tracking-widest text-[#57534E] mb-2">
+        <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B111E] text-[#1A1D20] dark:text-[#F1F5F9] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-8">
+            <p className="text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-2">
               Application Recovery
             </p>
-            <h1 className="text-2xl font-display font-semibold mb-3">
+            <h1 className="text-2xl font-display font-bold mb-3">
               Something interrupted the workspace
             </h1>
-            <p className="text-sm text-[#57534E] mb-6 break-words">
+            <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] mb-6 break-words">
               {this.state.errorMessage}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 text-sm font-medium bg-[#1E3A8A] text-white rounded-lg hover:bg-[#172E6E] transition-colors cursor-pointer"
+              className="px-4 py-2 text-sm font-semibold bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg transition-colors cursor-pointer"
             >
               Reload Application
             </button>

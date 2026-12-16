@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppSection } from '../types/catalog';
+import { ThemeToggle } from './ThemeToggle';
 
 interface FooterProps {
   onNavigate: (section: AppSection) => void;
@@ -9,34 +10,34 @@ export function Footer({ onNavigate }: FooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-white border-t border-[#EBE6DF] mt-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[#EBE6DF]">
+    <footer className="bg-[#FFFFFF] dark:bg-[#0F172A] border-t border-[#E5E7EB] dark:border-[#1E293B] mt-16 transition-colors duration-200">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[#E5E7EB] dark:border-[#1E293B]">
           {/* Brand Summary */}
-          <div className="md:col-span-5 space-y-2.5">
+          <div className="md:col-span-5 space-y-3">
             <button
               type="button"
               onClick={() => onNavigate('finder')}
-              className="font-display text-lg font-semibold text-[#1C1917] cursor-pointer"
+              className="font-display text-lg font-bold text-[#1A1D20] dark:text-[#F1F5F9] cursor-pointer"
             >
               Evident ClassUp
             </button>
-            <p className="text-sm text-[#57534E] max-w-sm leading-relaxed">
+            <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] max-w-sm leading-relaxed">
               Helping Sri Lankan GCE A/L students explore eligible university degree programs based on their stream and three selected subjects.
             </p>
           </div>
 
           {/* Navigation */}
-          <div className="md:col-span-3 space-y-2.5">
-            <h2 className="text-xs uppercase tracking-widest text-[#78716C] font-medium">
+          <div className="md:col-span-3 space-y-3">
+            <h2 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8]">
               Explore
             </h2>
-            <ul className="space-y-2 text-sm text-[#57534E]">
+            <ul className="space-y-2 text-sm text-[#5A626A] dark:text-[#94A3B8]">
               <li>
                 <button
                   type="button"
                   onClick={() => onNavigate('finder')}
-                  className="hover:text-[#1C1917] transition-colors cursor-pointer"
+                  className="hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer"
                 >
                   Eligibility Finder
                 </button>
@@ -45,7 +46,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('directory')}
-                  className="hover:text-[#1C1917] transition-colors cursor-pointer"
+                  className="hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer"
                 >
                   Universities &amp; Subjects
                 </button>
@@ -54,7 +55,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="hover:text-[#1C1917] transition-colors cursor-pointer"
+                  className="hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer"
                 >
                   About Evident ClassUp
                 </button>
@@ -63,11 +64,11 @@ export function Footer({ onNavigate }: FooterProps) {
           </div>
 
           {/* Connect / Facebook */}
-          <div className="md:col-span-4 space-y-2.5">
-            <h2 className="text-xs uppercase tracking-widest text-[#78716C] font-medium">
+          <div className="md:col-span-4 space-y-3">
+            <h2 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8]">
               Community
             </h2>
-            <p className="text-sm text-[#57534E]">
+            <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
               Follow us on Facebook for new degree updates and student guides.
             </p>
             <div>
@@ -75,7 +76,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 href="https://www.facebook.com/evidentClassUp/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-sm font-medium text-[#1E3A8A] hover:underline"
+                className="inline-flex items-center gap-2 text-sm font-medium text-[#1E3A8A] dark:text-[#60A5FA] hover:text-[#172554] dark:hover:text-[#93C5FD] hover:underline"
               >
                 <svg
                   className="w-4 h-4 shrink-0"
@@ -91,9 +92,13 @@ export function Footer({ onNavigate }: FooterProps) {
           </div>
         </div>
 
-        <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#78716C]">
-          <span>&copy; {currentYear} Evident ClassUp. All rights reserved.</span>
-          <span>Sri Lankan GCE A/L University Degree Guide</span>
+        <div className="pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>&copy; {currentYear} Evident ClassUp. All rights reserved.</span>
+            <span aria-hidden="true">·</span>
+            <span>Sri Lankan GCE A/L University Degree Guide</span>
+          </div>
+          <ThemeToggle compact />
         </div>
       </div>
     </footer>

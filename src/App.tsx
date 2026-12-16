@@ -12,6 +12,7 @@ import { Footer } from './components/Footer';
 import { TopBar } from './components/TopBar';
 import { UniversityDirectory } from './components/UniversityDirectory';
 import { CatalogProvider } from './context/CatalogContext';
+import { PublicThemeProvider, usePublicTheme } from './context/ThemeContext';
 import { AppSection } from './types/catalog';
 
 type RouteState =
@@ -66,6 +67,7 @@ function AppShell() {
   const [route, setRoute] = useState<RouteState>(() =>
     parseLocation(window.location.pathname, window.location.hash)
   );
+  const { theme } = usePublicTheme();
 
   useEffect(() => {
     const onPopState = () => {
@@ -78,6 +80,11 @@ function AppShell() {
       window.removeEventListener('hashchange', onPopState);
     };
   }, []);
+
+  useEffect(() => {
+    const useDarkRoot = route.kind === 'admin' || theme === 'dark';
+    document.documentElement.classList.toggle('dark', useDarkRoot);
+  }, [route.kind, theme]);
 
   const navigateToSection = useCallback((section: AppSection) => {
     const nextPath = sectionToPath(section);
@@ -99,7 +106,7 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
+    <div className="min-h-screen flex flex-col bg-[#F6F7F9] text-[#1A1D20] dark:bg-[#0B111E] dark:text-[#F1F5F9] transition-colors duration-200">
       <TopBar activeSection={route.section} onNavigate={navigateToSection} />
 
       <main className="flex-1">
@@ -122,9 +129,11 @@ function AppShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <CatalogProvider>
-        <AppShell />
-      </CatalogProvider>
+      <PublicThemeProvider>
+        <CatalogProvider>
+          <AppShell />
+        </CatalogProvider>
+      </PublicThemeProvider>
     </ErrorBoundary>
   );
 }
