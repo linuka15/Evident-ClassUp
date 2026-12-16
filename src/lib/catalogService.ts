@@ -273,17 +273,284 @@ export async function fetchCatalogData(isAdmin: boolean): Promise<CatalogData> {
     fetchCollection<DegreeCourse>('courses'),
   ]);
 
-  const subjects: ALSubject[] = rawSubjects.map((sub) => ({
-    ...sub,
-    baskets: normalizeSubjectBaskets(sub),
-  }));
+  return normalizeAndSortCatalog({ streams, subjects: rawSubjects, universities, courses });
+}
 
-  streams.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
-  subjects.sort((a, b) => a.name.localeCompare(b.name));
-  universities.sort((a, b) => a.name.localeCompare(b.name));
-  courses.sort((a, b) => a.name.localeCompare(b.name));
+const SNAPSHOT_COLLECTION = 'catalogSnapshots';
+const SNAPSHOT_META_ID = 'meta';
+const SNAPSHOT_PUBLISHED_ID = 'published';
+const PUBLIC_CATALOG_CACHE_KEY = 'evident_classup_public_catalog_v1';
+const PUBLIC_CATALOG_TTL_MS = 15 * 60 * 1000;
+const MAX_SNAPSHOT_BYTES = 900_000;
+
+interface CachedPublicCatalog {
+  version: number;
+  fetchedAt: number;
+  data: CatalogData;
+}
+
+function normalizeAndSortCatalog(raw: Partial<CatalogData>): CatalogData {
+  const streams = [...(raw.streams ?? [])].sort(
+    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
+  );
+  const subjects: ALSubject[] = (raw.subjects ?? [])
+    .map((sub) => ({
+      ...sub,
+      baskets: normalizeSubjectBaskets(sub),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const universities = [...(raw.universities ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const courses = [...(raw.courses ?? [])].sort((a, b) => a.name.localeCompare(b.name));
 
   return { streams, subjects, universities, courses };
+}
+
+function readCachedPublicCatalog(): CachedPublicCatalog | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(PUBLIC_CATALOG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedPublicCatalog>;
+    if (
+      typeof parsed.version !== 'number' ||
+      typeof parsed.fetchedAt !== 'number' ||
+      !parsed.data ||
+      !Array.isArray(parsed.data.streams) ||
+      !Array.isArray(parsed.data.subjects) ||
+      !Array.isArray(parsed.data.universities) ||
+      !Array.isArray(parsed.data.courses)
+    ) {
+      return null;
+    }
+    return {
+      version: parsed.version,
+      fetchedAt: parsed.fetchedAt,
+      data: parsed.data,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedPublicCatalog(version: number, data: CatalogData): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const entry: CachedPublicCatalog = {
+      version,
+      fetchedAt: Date.now(),
+      data,
+    };
+    window.localStorage.setItem(PUBLIC_CATALOG_CACHE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+export function buildCompactPublishedSnapshotData(source: CatalogData): CatalogData {
+  const subjectById = new Map<string, ALSubject>();
+  for (const sub of source.subjects) {
+    subjectById.set(sub.id, {
+      ...sub,
+      baskets: normalizeSubjectBaskets(sub),
+    });
+  }
+
+  const streams: AcademicStream[] = source.streams
+    .filter((s) => s.isPublished)
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      code: s.code,
+      ...(s.description ? { description: s.description } : {}),
+      sortOrder: Number.isFinite(s.sortOrder) ? s.sortOrder : 0,
+      isPublished: true,
+    }));
+
+  const subjects: ALSubject[] = source.subjects
+    .filter((sub) => sub.isPublished)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((sub) => ({
+      id: sub.id,
+      name: sub.name,
+      code: sub.code,
+      baskets: normalizeSubjectBaskets(sub),
+      streamIds: [...(sub.streamIds ?? [])],
+      ...(sub.cannotCombineWithIds && sub.cannotCombineWithIds.length > 0
+        ? { cannotCombineWithIds: [...sub.cannotCombineWithIds] }
+        : {}),
+      isCommon: Boolean(sub.isCommon),
+      isPublished: true,
+    }));
+
+  const universities: University[] = source.universities
+    .filter((u) => u.isPublished)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      shortCode: u.shortCode,
+      city: u.city,
+      ...(u.province ? { province: u.province } : {}),
+      type: u.type,
+      faculties: [...(u.faculties ?? [])],
+      ...(u.website ? { website: u.website } : {}),
+      ...(u.notes ? { notes: u.notes } : {}),
+      isPublished: true,
+    }));
+
+  const courses: DegreeCourse[] = source.courses
+    .filter((c) => c.isPublished)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      courseCode: c.courseCode,
+      universityId: c.universityId,
+      ...(c.facultyName ? { facultyName: c.facultyName } : {}),
+      allowedStreamIds: [...(c.allowedStreamIds ?? [])],
+      pathways: (c.pathways ?? []).map((p) => {
+        const hydrated = hydratePathwayToBaskets(p, subjectById);
+        return {
+          label: hydrated.label,
+          streamIds: [...(hydrated.streamIds ?? [])],
+          basket1SubjectIds: [...(hydrated.basket1SubjectIds ?? [])],
+          basket2SubjectIds: [...(hydrated.basket2SubjectIds ?? [])],
+          basket3SubjectIds: [...(hydrated.basket3SubjectIds ?? [])],
+        };
+      }),
+      ...(c.excludedSubjectGroups && c.excludedSubjectGroups.length > 0
+        ? {
+            excludedSubjectGroups: c.excludedSubjectGroups.map((g) => ({
+              label: g.label,
+              subjectIds: [...g.subjectIds],
+            })),
+          }
+        : {}),
+      ...(typeof c.durationYears === 'number' &&
+      c.durationYears >= 1 &&
+      c.durationYears <= 10
+        ? { durationYears: c.durationYears }
+        : {}),
+      ...(c.medium ? { medium: c.medium } : {}),
+      ...(c.overview ? { overview: c.overview } : {}),
+      isPublished: true,
+    }));
+
+  return { streams, subjects, universities, courses };
+}
+
+export async function ensurePublicSnapshotExists(
+  uid: string,
+  sourceCatalog?: CatalogData
+): Promise<boolean> {
+  try {
+    const metaSnap = await getDoc(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_META_ID));
+    if (metaSnap.exists()) return true;
+    await publishCatalogSnapshot(uid, sourceCatalog);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function publishCatalogSnapshot(
+  uid: string,
+  sourceCatalog?: CatalogData
+): Promise<{ version: number; approxBytes: number }> {
+  const fullCatalog = sourceCatalog ?? (await fetchCatalogData(true));
+  const compact = buildCompactPublishedSnapshotData(fullCatalog);
+  const serialized = JSON.stringify(compact);
+  const approxBytes =
+    typeof TextEncoder !== 'undefined'
+      ? new TextEncoder().encode(serialized).length
+      : serialized.length;
+
+  if (approxBytes > MAX_SNAPSHOT_BYTES) {
+    throw new Error(
+      `Published snapshot size (${Math.round(approxBytes / 1024)} KB) exceeds the safe Firestore single-document limit.`
+    );
+  }
+
+  const version = Math.max(1, Date.now());
+  const batch = writeBatch(db);
+  batch.set(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_PUBLISHED_ID), {
+    id: SNAPSHOT_PUBLISHED_ID,
+    version,
+    streams: compact.streams,
+    subjects: compact.subjects,
+    universities: compact.universities,
+    courses: compact.courses,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_META_ID), {
+    id: SNAPSHOT_META_ID,
+    version,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${SNAPSHOT_COLLECTION}/published`);
+  }
+
+  writeCachedPublicCatalog(version, normalizeAndSortCatalog(compact));
+  return { version, approxBytes };
+}
+
+export async function fetchPublicCatalogOptimized(options?: {
+  bypassTtl?: boolean;
+}): Promise<CatalogData> {
+  const cached = readCachedPublicCatalog();
+  const now = Date.now();
+
+  if (
+    !options?.bypassTtl &&
+    cached &&
+    now - cached.fetchedAt >= 0 &&
+    now - cached.fetchedAt < PUBLIC_CATALOG_TTL_MS
+  ) {
+    return normalizeAndSortCatalog(cached.data);
+  }
+
+  try {
+    const metaSnap = await getDoc(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_META_ID));
+    if (metaSnap.exists()) {
+      const remoteVersion = Number(metaSnap.data()?.version ?? 0);
+      if (cached && remoteVersion > 0 && cached.version === remoteVersion) {
+        const normalizedCached = normalizeAndSortCatalog(cached.data);
+        writeCachedPublicCatalog(remoteVersion, normalizedCached);
+        return normalizedCached;
+      }
+
+      const publishedSnap = await getDoc(
+        doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_PUBLISHED_ID)
+      );
+      if (publishedSnap.exists()) {
+        const raw = publishedSnap.data() as Partial<CatalogData> & { version?: number };
+        const normalized = normalizeAndSortCatalog(raw);
+        const version = Number(raw.version ?? remoteVersion) || Date.now();
+        writeCachedPublicCatalog(version, normalized);
+        return normalized;
+      }
+    }
+
+    // Fallback: snapshot not yet created in Firestore -> query published collections once
+    const fallbackData = await fetchCatalogData(false);
+    writeCachedPublicCatalog(0, fallbackData);
+    return fallbackData;
+  } catch (error) {
+    // Graceful resilience: serve stale localStorage cache if Firestore is offline/throttled
+    if (cached?.data) {
+      return normalizeAndSortCatalog(cached.data);
+    }
+    throw error;
+  }
 }
 
 export async function saveStream(

@@ -270,6 +270,70 @@
         }
       },
       "required": ["uid", "email", "role", "createdAt"]
+    },
+    "CatalogSnapshotMeta": {
+      "title": "CatalogSnapshotMeta",
+      "description": "Lightweight version pointer for the published public catalog snapshot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["meta"]
+        },
+        "version": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "version", "updatedBy", "updatedAt"]
+    },
+    "CatalogSnapshotPublished": {
+      "title": "CatalogSnapshotPublished",
+      "description": "Single-document published catalog snapshot bundling published streams, subjects, universities, and courses for public reads.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["published"]
+        },
+        "version": {
+          "type": "number"
+        },
+        "streams": {
+          "type": "array",
+          "description": "Published AcademicStream entries (max 50)."
+        },
+        "subjects": {
+          "type": "array",
+          "description": "Published ALSubject entries (max 500)."
+        },
+        "universities": {
+          "type": "array",
+          "description": "Published University entries (max 200)."
+        },
+        "courses": {
+          "type": "array",
+          "description": "Published DegreeCourse entries (max 1000)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "version", "streams", "subjects", "universities", "courses", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -288,6 +352,10 @@
     "/courses/{courseId}": {
       "schema": { "$ref": "#/entities/DegreeCourse" },
       "description": "Degree programs with 3-basket eligibility pathways."
+    },
+    "/catalogSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/CatalogSnapshotPublished" },
+      "description": "Versioned published snapshot documents ('meta' and 'published') for low-read public catalog loading."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

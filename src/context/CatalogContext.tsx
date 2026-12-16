@@ -1,7 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { CatalogData } from '../types/catalog';
-import { checkIsAdminUser, fetchCatalogData } from '../lib/catalogService';
+import {
+  checkIsAdminUser,
+  ensurePublicSnapshotExists,
+  fetchCatalogData,
+  fetchPublicCatalogOptimized,
+  publishCatalogSnapshot,
+} from '../lib/catalogService';
 import { auth, googleProvider, testConnection } from '../lib/firebase';
 
 const CATALOG_CHANNEL_NAME = 'evident-classup-catalog';
@@ -11,6 +17,7 @@ const FOCUS_REFRESH_COOLDOWN_MS = 15_000;
 export interface RefreshCatalogOptions {
   silent?: boolean;
   broadcast?: boolean;
+  bypassCache?: boolean;
 }
 
 interface CatalogContextValue {
@@ -85,10 +92,15 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
   const lastFetchedAtRef = useRef<number>(0);
   const fetchSeqRef = useRef<number>(0);
   const inFlightSilentRef = useRef<boolean>(false);
+  const testedAdminConnRef = useRef<boolean>(false);
+  const ensuredSnapshotRef = useRef<boolean>(false);
 
   useEffect(() => {
-    testConnection();
-  }, []);
+    if (isAdmin && !testedAdminConnRef.current) {
+      testedAdminConnRef.current = true;
+      void testConnection();
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
@@ -103,6 +115,8 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         setIsAdmin(adminStatus);
       } else {
         setIsAdmin(false);
+        testedAdminConnRef.current = false;
+        ensuredSnapshotRef.current = false;
       }
       setAuthReady(true);
     });
@@ -123,12 +137,27 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const data = await fetchCatalogData(isAdmin);
+        const data = isAdmin
+          ? await fetchCatalogData(true)
+          : await fetchPublicCatalogOptimized({ bypassTtl: options?.bypassCache });
         if (seq !== fetchSeqRef.current) return;
         setCatalog(data);
         setError(null);
         lastFetchedAtRef.current = Date.now();
-        if (options?.broadcast) {
+
+        if (isAdmin && user) {
+          if (options?.broadcast) {
+            try {
+              await publishCatalogSnapshot(user.uid, data);
+            } catch (snapshotErr) {
+              console.warn('Public snapshot sync warning:', snapshotErr);
+            }
+            broadcastCatalogChange();
+          } else if (!ensuredSnapshotRef.current) {
+            ensuredSnapshotRef.current = true;
+            void ensurePublicSnapshotExists(user.uid, data);
+          }
+        } else if (options?.broadcast) {
           broadcastCatalogChange();
         }
       } catch (err) {
@@ -146,7 +175,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [isAdmin]
+    [isAdmin, user]
   );
 
   useEffect(() => {
@@ -158,6 +187,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
     if (!authReady) return;
 
     const handleVisibilityOrFocus = () => {
+      if (!isAdmin) return;
       if (document.visibilityState === 'hidden') return;
       if (Date.now() - lastFetchedAtRef.current < FOCUS_REFRESH_COOLDOWN_MS) return;
       void refreshCatalog({ silent: true });
@@ -165,7 +195,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key === CATALOG_STORAGE_KEY && event.newValue) {
-        void refreshCatalog({ silent: true });
+        void refreshCatalog({ silent: true, bypassCache: true });
       }
     };
 
@@ -175,7 +205,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         channel = new BroadcastChannel(CATALOG_CHANNEL_NAME);
         channel.onmessage = (event) => {
           if (event.data?.type === 'catalog-updated') {
-            void refreshCatalog({ silent: true });
+            void refreshCatalog({ silent: true, bypassCache: true });
           }
         };
       }
@@ -183,17 +213,21 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
       channel = null;
     }
 
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
-    window.addEventListener('focus', handleVisibilityOrFocus);
+    if (isAdmin) {
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.addEventListener('focus', handleVisibilityOrFocus);
+    }
     window.addEventListener('storage', handleStorage);
 
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
+      if (isAdmin) {
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      }
       window.removeEventListener('storage', handleStorage);
       if (channel) channel.close();
     };
-  }, [authReady, refreshCatalog]);
+  }, [authReady, isAdmin, refreshCatalog]);
 
   const clearAuthError = useCallback(() => {
     setAuthError(null);

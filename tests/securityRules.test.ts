@@ -77,6 +77,15 @@ describe('Firestore Security Rules & Project Audit', () => {
     );
   });
 
+  it('restricts catalogSnapshots get to meta/published and writes to verified admins', () => {
+    assert.match(rules, /match \/catalogSnapshots\/\{snapshotId\}/);
+    assert.match(rules, /allow get: if snapshotId in \['meta', 'published'\];/);
+    assert.match(rules, /allow list: if isAdmin\(\);/);
+    assert.match(rules, /data\.updatedBy == request\.auth\.uid/);
+    assert.match(rules, /data\.updatedAt == request\.time/);
+    assert.match(rules, /data\.courses is list && data\.courses\.size\(\) <= 1000/);
+  });
+
   it('contains zero Gemini API or GEMINI_API_KEY references in source or config', () => {
     const filesToCheck = [
       'package.json',

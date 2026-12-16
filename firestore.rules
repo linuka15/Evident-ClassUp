@@ -372,6 +372,54 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(courseId);
     }
 
+    match /catalogSnapshots/{snapshotId} {
+      function isValidSnapshotMeta(raw) {
+        let data = raw;
+        let keys = data.keys();
+        return keys.hasAll(['id', 'version', 'updatedBy', 'updatedAt']) &&
+          keys.hasOnly(['id', 'version', 'updatedBy', 'updatedAt']) &&
+          data.id == 'meta' &&
+          data.version is number &&
+          data.version >= 1 &&
+          isValidString(data.updatedBy, 1, 128) &&
+          data.updatedBy == request.auth.uid &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      function isValidSnapshotPublished(raw) {
+        let data = raw;
+        let keys = data.keys();
+        return keys.hasAll(['id', 'version', 'streams', 'subjects', 'universities', 'courses', 'updatedBy', 'updatedAt']) &&
+          keys.hasOnly(['id', 'version', 'streams', 'subjects', 'universities', 'courses', 'updatedBy', 'updatedAt']) &&
+          data.id == 'published' &&
+          data.version is number &&
+          data.version >= 1 &&
+          data.streams is list && data.streams.size() <= 50 &&
+          (data.streams.size() == 0 || data.streams[0] is map) &&
+          data.subjects is list && data.subjects.size() <= 500 &&
+          (data.subjects.size() == 0 || data.subjects[0] is map) &&
+          data.universities is list && data.universities.size() <= 200 &&
+          (data.universities.size() == 0 || data.universities[0] is map) &&
+          data.courses is list && data.courses.size() <= 1000 &&
+          (data.courses.size() == 0 || data.courses[0] is map) &&
+          isValidString(data.updatedBy, 1, 128) &&
+          data.updatedBy == request.auth.uid &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      allow get: if snapshotId in ['meta', 'published'];
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+        snapshotId in ['meta', 'published'] &&
+        (
+          (snapshotId == 'meta' && isValidSnapshotMeta(incoming())) ||
+          (snapshotId == 'published' && isValidSnapshotPublished(incoming()))
+        );
+      allow delete: if isAdmin() && snapshotId in ['meta', 'published'];
+    }
+
     match /admins/{adminUid} {
       function isValidAdminUser(data) {
         return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
