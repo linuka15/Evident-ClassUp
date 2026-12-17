@@ -86,6 +86,65 @@ function AppShell() {
     document.documentElement.classList.toggle('dark', useDarkRoot);
   }, [route.kind, theme]);
 
+  useEffect(() => {
+    const routeMeta =
+      route.kind === 'admin'
+        ? {
+            title: 'Admin Console – Evident ClassUp',
+            description: 'Catalog management console for Evident ClassUp.',
+            robots: 'noindex, nofollow',
+          }
+        : route.section === 'directory'
+          ? {
+              title: 'Universities of Sri Lanka – Evident ClassUp Directory',
+              description:
+                'Browse universities of Sri Lanka, faculties, and Science, Arts, Commerce, and Technology degree programs with UGC handbook eligibility details.',
+              robots: 'index, follow',
+            }
+          : route.section === 'about'
+            ? {
+                title: 'About UGC Campus Book Guide – Evident ClassUp',
+                description:
+                  'Learn how Evident ClassUp maps GCE A/L subject combinations and results to Sri Lankan UGC university degree eligibility requirements.',
+                robots: 'index, follow',
+              }
+            : {
+                title: 'Evident ClassUp – Sri Lanka A/L University Finder',
+                description:
+                  'Check eligible Sri Lankan university degrees by A/L results and 3 subjects across Science, Arts, Commerce, and Technology using our UGC campus book guide.',
+                robots: 'index, follow',
+              };
+
+    document.title = routeMeta.title;
+
+    const setMetaTag = (selector: string, attrName: 'name' | 'property', attrVal: string, content: string) => {
+      let el = document.querySelector<HTMLMetaElement>(selector);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attrName, attrVal);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    const currentUrl = window.location.origin + window.location.pathname;
+    setMetaTag('meta[name="description"]', 'name', 'description', routeMeta.description);
+    setMetaTag('meta[name="robots"]', 'name', 'robots', routeMeta.robots);
+    setMetaTag('meta[property="og:title"]', 'property', 'og:title', routeMeta.title);
+    setMetaTag('meta[property="og:description"]', 'property', 'og:description', routeMeta.description);
+    setMetaTag('meta[property="og:url"]', 'property', 'og:url', currentUrl);
+    setMetaTag('meta[name="twitter:title"]', 'name', 'twitter:title', routeMeta.title);
+    setMetaTag('meta[name="twitter:description"]', 'name', 'twitter:description', routeMeta.description);
+
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', currentUrl);
+  }, [route]);
+
   const navigateToSection = useCallback((section: AppSection) => {
     const nextPath = sectionToPath(section);
     if (window.location.pathname !== nextPath || window.location.hash) {
