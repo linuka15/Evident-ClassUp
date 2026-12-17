@@ -1,9 +1,6 @@
 <!doctype html>
 <html lang="en" class="dark">
   <head>
-    <script src="https://5gvci.com/act/files/tag.min.js?z=12508184" data-cfasync="false" async></script>
-    <script>(function(s){s.dataset.zone='12508249',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
-    <script>(function(s){s.dataset.zone='12508256',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="monetag" content="daca2c9827c95761e215d9ba29a23675" />
@@ -18,22 +15,42 @@
     <meta name="twitter:card" content="summary_large_image" />
     <script>
       (function () {
+        var isAdmin = false;
         try {
           var path = window.location.pathname || '';
           var hash = window.location.hash || '';
-          var isAdmin = /\/admin\/?$/.test(path) || /^#\/admin\/?$/.test(hash);
+          isAdmin = /\/admin\/?$/i.test(path) || /^#\/admin(\/|\?|$)/i.test(hash);
           if (isAdmin) {
             document.documentElement.classList.add('dark');
-            return;
-          }
-          var saved = localStorage.getItem('evident_public_theme');
-          if (saved === 'light') {
-            document.documentElement.classList.remove('dark');
           } else {
-            document.documentElement.classList.add('dark');
+            var saved = localStorage.getItem('evident_public_theme');
+            if (saved === 'light') {
+              document.documentElement.classList.remove('dark');
+            } else {
+              document.documentElement.classList.add('dark');
+            }
           }
         } catch (e) {
           document.documentElement.classList.add('dark');
+        }
+
+        if (!isAdmin) {
+          var target = [document.documentElement, document.body].filter(Boolean).pop();
+          var s1 = document.createElement('script');
+          s1.src = 'https://5gvci.com/act/files/tag.min.js?z=12508184';
+          s1.setAttribute('data-cfasync', 'false');
+          s1.async = true;
+          (document.head || target).appendChild(s1);
+
+          var s2 = document.createElement('script');
+          s2.dataset.zone = '12508249';
+          s2.src = 'https://nap5k.com/tag.min.js';
+          target.appendChild(s2);
+
+          var s3 = document.createElement('script');
+          s3.dataset.zone = '12508256';
+          s3.src = 'https://n6wxm.com/vignette.min.js';
+          target.appendChild(s3);
         }
       })();
     </script>
