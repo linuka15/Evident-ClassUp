@@ -165,7 +165,7 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F7F9] text-[#1A1D20] dark:bg-[#0B111E] dark:text-[#F1F5F9] transition-colors duration-200">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-[#F6F7F9] text-[#1A1D20] dark:bg-[#0B111E] dark:text-[#F1F5F9] transition-colors duration-200">
       <TopBar activeSection={route.section} onNavigate={navigateToSection} />
 
       <main className="flex-1">

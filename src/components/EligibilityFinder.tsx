@@ -5,12 +5,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  GraduationCap,
   RotateCcw,
   Search,
   X,
 } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
-import { ThemeToggle } from './ThemeToggle';
 import {
   buildSubjectConflictMap,
   countTotalBasketCombinations,
@@ -397,40 +397,40 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
             selectSubjectForSlot(sub, slotId);
           }
         }}
-        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+        className={`w-full px-3.5 py-2.5 text-left text-sm flex items-center justify-between gap-3 transition-colors ${
           isSelectedHere
-            ? 'bg-[#1E3A8A]/10 dark:bg-[#2563EB]/20 text-[#1E3A8A] dark:text-[#93C5FD] cursor-pointer'
+            ? 'bg-[#1E3A8A]/10 dark:bg-[#2563EB]/25 text-[#1E3A8A] dark:text-[#93C5FD] cursor-pointer'
             : isDisabled
             ? 'bg-[#F6F7F9] dark:bg-[#0B111E]/70 opacity-75 cursor-not-allowed'
-            : 'hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B] cursor-pointer'
+            : 'hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] cursor-pointer'
         }`}
       >
         <div className="min-w-0">
-          <p className="font-medium text-[#1A1D20] dark:text-[#F1F5F9] truncate">
+          <p className="font-semibold text-[#111827] dark:text-[#FFFFFF] truncate">
             {sub.name}
           </p>
           {isLockedElsewhere && chosenSlot ? (
-            <p className="text-[11px] text-[#B45309] dark:text-[#FBBF24]">
+            <p className="text-xs text-[#B45309] dark:text-[#FBBF24] mt-0.5">
               Already selected in {getStudentSlotLabel(chosenSlot)}
             </p>
           ) : hasConflict ? (
-            <p className="text-[11px] text-[#B45309] dark:text-[#FBBF24]">
+            <p className="text-xs text-[#B45309] dark:text-[#FBBF24] mt-0.5">
               Conflicts with {conflicts.map((c) => c.name).join(', ')}
             </p>
           ) : (
-            <p className="text-[11px] text-[#5A626A] dark:text-[#94A3B8] font-mono-tabular">
+            <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] font-mono-tabular mt-0.5">
               Code {sub.code}
               {sub.baskets.length > 1 ? ` · ${formatStudentSlots(sub.baskets)}` : ''}
             </p>
           )}
         </div>
         {isSelectedHere ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#14532D] dark:text-[#4ADE80] shrink-0">
-            <Check className="w-3.5 h-3.5" />
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] dark:text-[#4ADE80] shrink-0">
+            <Check className="w-4 h-4" />
             Selected
           </span>
         ) : !isDisabled ? (
-          <span className="text-[11px] font-medium text-[#1E3A8A] dark:text-[#60A5FA] shrink-0">
+          <span className="text-xs font-semibold text-[#1E3A8A] dark:text-[#93C5FD] shrink-0">
             Select
           </span>
         ) : null}
@@ -440,59 +440,57 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
 
   return (
     <div>
-      {/* Alternating Editorial Hero Header Section */}
+      {/* Compact Centered Editorial Hero Header Section */}
       <div className="bg-[#FFFFFF] dark:bg-[#0F172A] border-b border-[#E5E7EB] dark:border-[#1E293B] transition-colors duration-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-2.5">
-              Sri Lankan GCE A/L Degree Guide
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#1A1D20] dark:text-[#F1F5F9] leading-tight mb-3">
-              Find degree programs matching your 3 A/L subjects
-            </h1>
-            <p className="text-base text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
-              Select your academic stream and choose Subject 1, Subject 2, and Subject 3 to check eligible undergraduate degree pathways.
-            </p>
-          </div>
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 text-center">
+          <p className="text-[11px] sm:text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-1">
+            Sri Lankan GCE A/L Degree Guide
+          </p>
+          <h1 className="font-sans text-xl sm:text-3xl font-bold text-[#111827] dark:text-[#FFFFFF] leading-tight tracking-tight max-w-2xl mx-auto mb-1.5 sm:mb-2">
+            Find degree programs matching your 3 A/L subjects
+          </h1>
+          <p className="text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed max-w-2xl mx-auto mb-2.5 sm:mb-3.5">
+            Select your academic stream and choose Subject 1, Subject 2, and Subject 3 to check eligible undergraduate degree pathways.
+          </p>
 
-          <div className="flex flex-col items-start lg:items-end gap-5 shrink-0">
-            <ThemeToggle />
-
-            <div className="flex flex-wrap items-center gap-6 text-sm text-[#5A626A] dark:text-[#94A3B8]">
-              <div>
-                <span className="block font-mono-tabular text-xl font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
-                  {catalog.universities.length}
-                </span>
-                <span className="text-xs">Universities</span>
-              </div>
-              <div className="h-8 w-px bg-[#E5E7EB] dark:bg-[#1E293B]" aria-hidden="true" />
-              <div>
-                <span className="block font-mono-tabular text-xl font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
-                  {catalog.subjects.length}
-                </span>
-                <span className="text-xs">A/L Subjects</span>
-              </div>
-              <div className="h-8 w-px bg-[#E5E7EB] dark:bg-[#1E293B]" aria-hidden="true" />
-              <div>
-                <span className="block font-mono-tabular text-xl font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
-                  {catalog.courses.length}
-                </span>
-                <span className="text-xs">Degree Courses</span>
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1]">
+            <span>
+              <strong className="font-mono-tabular font-semibold text-[#111827] dark:text-[#FFFFFF]">
+                {catalog.universities.length}
+              </strong>{' '}
+              Universities
+            </span>
+            <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">
+              ·
+            </span>
+            <span>
+              <strong className="font-mono-tabular font-semibold text-[#111827] dark:text-[#FFFFFF]">
+                {catalog.subjects.length}
+              </strong>{' '}
+              A/L Subjects
+            </span>
+            <span aria-hidden="true" className="text-[#CBD5E1] dark:text-[#334155]">
+              ·
+            </span>
+            <span>
+              <strong className="font-mono-tabular font-semibold text-[#111827] dark:text-[#FFFFFF]">
+                {catalog.courses.length}
+              </strong>{' '}
+              Degree Courses
+            </span>
           </div>
         </div>
       </div>
 
       {/* Main Finder Workspace on Cool Neutral / Deep Slate Canvas */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-3.5 sm:space-y-4">
         {error && (
-          <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-[#334155] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-[#334155] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+              <p className="text-sm font-medium text-[#111827] dark:text-[#FFFFFF]">
                 Unable to load catalog records
               </p>
-              <p className="text-xs text-[#5A626A] dark:text-[#94A3B8] mt-1">{error}</p>
+              <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] mt-1">{error}</p>
             </div>
             <button
               type="button"
@@ -509,10 +507,10 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
             <p className="text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-3">
               Catalog Updates In Progress
             </p>
-            <h2 className="font-display text-2xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-3">
+            <h2 className="font-sans text-2xl font-bold text-[#111827] dark:text-[#FFFFFF] mb-3">
               Universities and degree programs are being added
             </h2>
-            <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] mb-6 leading-relaxed">
+            <p className="text-sm text-[#4B5563] dark:text-[#CBD5E1] mb-6 leading-relaxed">
               Evident ClassUp is currently updating the Sri Lankan A/L university catalog. Check back soon or follow our Facebook page for new degree announcements.
             </p>
             <button
@@ -525,22 +523,27 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
           </div>
         ) : (
           <>
-            {/* Horizontal Stream & 3-Subject Selector Panel */}
-            <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 sm:p-6 space-y-5 transition-colors duration-200">
-              {/* Row 1: Horizontal Stream Selection */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="text-sm font-semibold text-[#1A1D20] dark:text-[#F1F5F9] whitespace-nowrap">
-                    01. Select A/L Stream
-                  </h2>
+            {/* Stream & 3-Subject Selector Panel */}
+            <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-3.5 sm:p-5 space-y-3.5 transition-colors duration-200">
+              {/* Step 1: A/L Stream Selection */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-baseline gap-2.5">
+                    <h2 className="font-sans text-sm sm:text-base font-bold text-[#111827] dark:text-[#FFFFFF] tracking-tight">
+                      01. Select A/L Stream
+                    </h2>
+                    <span className="hidden sm:inline text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+                      Choose your stream to highlight matching subjects first
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setSelectedStreamId('all')}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                         selectedStreamId === 'all'
                           ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-[#2563EB] dark:border-[#2563EB]'
-                          : 'bg-[#F6F7F9] dark:bg-[#0B111E] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#D1D5DB] dark:hover:border-[#334155] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                          : 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#374151] dark:text-[#CBD5E1] border-[#E5E7EB] dark:border-[#334155] hover:border-[#94A3B8] dark:hover:border-[#475569] hover:text-[#111827] dark:hover:text-[#FFFFFF]'
                       }`}
                     >
                       All Streams
@@ -550,10 +553,10 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                         key={stream.id}
                         type="button"
                         onClick={() => setSelectedStreamId(stream.id)}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                           selectedStreamId === stream.id
                             ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-[#2563EB] dark:border-[#2563EB]'
-                            : 'bg-[#F6F7F9] dark:bg-[#0B111E] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:border-[#D1D5DB] dark:hover:border-[#334155] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                            : 'bg-[#F8FAFC] dark:bg-[#0B111E] text-[#374151] dark:text-[#CBD5E1] border-[#E5E7EB] dark:border-[#334155] hover:border-[#94A3B8] dark:hover:border-[#475569] hover:text-[#111827] dark:hover:text-[#FFFFFF]'
                         }`}
                       >
                         {stream.name}
@@ -566,33 +569,33 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5A626A] dark:text-[#94A3B8] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] cursor-pointer self-start lg:self-auto shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#4B5563] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#FFFFFF] border border-[#E5E7EB] dark:border-[#334155] rounded-lg cursor-pointer self-start lg:self-center shrink-0 transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Reset
+                    Reset All
                   </button>
                 )}
               </div>
 
               <div className="border-t border-[#E5E7EB] dark:border-[#1E293B]" />
 
-              {/* Row 2: Horizontal 3 Searchable Subject Containers */}
+              {/* Step 2: Horizontal 3 Searchable Subject Containers */}
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
-                      02. Choose 3 Subjects
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-2.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                    <h2 className="font-sans text-sm sm:text-base font-bold text-[#111827] dark:text-[#FFFFFF] tracking-tight">
+                      02. Choose Your 3 A/L Subjects
                     </h2>
-                    <p className="text-xs text-[#5A626A] dark:text-[#94A3B8]">
-                      Click each box and type directly to search, or select from the list.
+                    <p className="hidden sm:block text-xs text-[#4B5563] dark:text-[#CBD5E1]">
+                      Search by subject name or code, or pick from the list
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-between sm:justify-end gap-3">
                     <span
-                      className={`font-mono-tabular text-xs font-medium ${
+                      className={`font-mono-tabular text-xs font-semibold ${
                         isAllThreeSelected
-                          ? 'text-[#14532D] dark:text-[#4ADE80]'
-                          : 'text-[#B45309] dark:text-[#FBBF24]'
+                          ? 'text-[#15803D] dark:text-[#4ADE80]'
+                          : 'text-[#B45309] dark:text-[#FCD34D]'
                       }`}
                     >
                       {selectedCount} / 3 Selected
@@ -600,9 +603,9 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                     <button
                       type="button"
                       onClick={handleVerifySelection}
-                      className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                         isAllThreeSelected
-                          ? 'bg-[#14532D] hover:bg-[#166534] dark:bg-[#15803D] dark:hover:bg-[#16A34A] text-white'
+                          ? 'bg-[#15803D] hover:bg-[#166534] dark:bg-[#15803D] dark:hover:bg-[#16A34A] text-white'
                           : 'bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white'
                       }`}
                     >
@@ -613,8 +616,8 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                   </div>
                 </div>
 
-                {/* 3 Horizontal Searchable Subject Containers */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {/* 3 Searchable Subject Containers (1-col mobile, 2+1 tablet, 3-col desktop) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {SUBJECT_BASKETS.map((slot, index) => {
                     const slotId = slot.id;
                     const slotLabel = getStudentSlotLabel(slotId);
@@ -629,24 +632,27 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       : [];
 
                     return (
-                      <div key={slotId} className="relative">
+                      <div
+                        key={slotId}
+                        className={`relative ${index === 2 ? 'sm:col-span-2 lg:col-span-1' : ''}`}
+                      >
                         <div className="flex items-center justify-between text-xs mb-1.5">
                           <label
                             htmlFor={`subject-slot-input-${slotId}`}
-                            className="font-semibold text-[#1A1D20] dark:text-[#F1F5F9]"
+                            className="text-xs font-semibold text-[#111827] dark:text-[#F8FAFC]"
                           >
                             {slotLabel}
                           </label>
                           {selectedSub ? (
-                            <span className="font-mono-tabular text-[11px] font-medium text-[#14532D] dark:text-[#4ADE80]">
-                              Code {selectedSub.code}
+                            <span className="font-mono-tabular text-xs font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                              Selected · {selectedSub.code}
                             </span>
                           ) : (
                             <span
-                              className={`text-[11px] font-medium ${
+                              className={`text-xs font-medium ${
                                 isMissingHighlighted
                                   ? 'text-[#B45309] dark:text-[#FBBF24]'
-                                  : 'text-[#6B7280] dark:text-[#64748B]'
+                                  : 'text-[#6B7280] dark:text-[#94A3B8]'
                               }`}
                             >
                               Required
@@ -661,24 +667,24 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               openSlotContainer(slotId);
                             }
                           }}
-                          className={`relative flex items-center rounded-lg border transition-colors ${
+                          className={`relative flex items-center min-h-[44px] rounded-xl border transition-colors ${
                             isOpen
-                              ? 'bg-[#FFFFFF] dark:bg-[#0B111E] border-[#1E3A8A] dark:border-[#60A5FA]'
+                              ? 'bg-[#FFFFFF] dark:bg-[#0B111E] border-[#1E3A8A] dark:border-[#60A5FA] ring-2 ring-[#1E3A8A]/15 dark:ring-[#60A5FA]/20'
                               : isMissingHighlighted
                               ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#F59E0B] dark:border-[#D97706]'
                               : selectedSub
-                              ? 'bg-[#F6F7F9] dark:bg-[#0F172A] border-[#D1D5DB] dark:border-[#334155]'
-                              : 'bg-[#F6F7F9] dark:bg-[#0B111E] border-[#E5E7EB] dark:border-[#334155] hover:border-[#D1D5DB] dark:hover:border-[#475569]'
+                              ? 'bg-[#F0FDF4]/80 dark:bg-[#052E16]/40 border-[#16A34A]/50 dark:border-[#22C55E]/45 hover:border-[#16A34A] dark:hover:border-[#4ADE80]'
+                              : 'bg-[#F8FAFC] dark:bg-[#0B111E] border-[#CBD5E1] dark:border-[#334155] hover:border-[#94A3B8] dark:hover:border-[#475569]'
                           }`}
                         >
                           {selectedSub && !isOpen ? (
                             <CheckCircle2
-                              className="w-4 h-4 text-[#14532D] dark:text-[#4ADE80] ml-3 shrink-0 pointer-events-none"
+                              className="w-4 h-4 text-[#15803D] dark:text-[#4ADE80] ml-3 shrink-0 pointer-events-none"
                               aria-hidden="true"
                             />
                           ) : (
                             <Search
-                              className="w-4 h-4 text-[#6B7280] dark:text-[#64748B] ml-3 shrink-0 pointer-events-none"
+                              className="w-4 h-4 text-[#6B7280] dark:text-[#94A3B8] ml-3 shrink-0 pointer-events-none"
                               aria-hidden="true"
                             />
                           )}
@@ -688,7 +694,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               id={`subject-slot-input-${slotId}`}
                               type="button"
                               onClick={() => openSlotContainer(slotId)}
-                              className="flex-1 min-w-0 px-2.5 py-2.5 text-left text-sm font-medium text-[#1A1D20] dark:text-[#F1F5F9] truncate cursor-pointer focus:outline-none"
+                              className="flex-1 min-w-0 px-2.5 py-2 text-left text-sm font-semibold text-[#111827] dark:text-[#FFFFFF] truncate cursor-pointer focus:outline-none"
                             >
                               {selectedSub.name}
                             </button>
@@ -733,11 +739,11 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               placeholder={
                                 selectedSub
                                   ? `${selectedSub.name} (type to change…)`
-                                  : `Choose subject ${index + 1}`
+                                  : `Search or select subject ${index + 1}…`
                               }
                               aria-label={`Choose subject ${index + 1}`}
                               aria-expanded={isOpen}
-                              className="flex-1 min-w-0 px-2.5 py-2.5 text-sm bg-transparent text-[#1A1D20] dark:text-[#F1F5F9] placeholder:text-[#6B7280] dark:placeholder:text-[#64748B] focus:outline-none"
+                              className="flex-1 min-w-0 px-2.5 py-2 text-sm bg-transparent text-[#111827] dark:text-[#FFFFFF] placeholder:text-[#6B7280] dark:placeholder:text-[#94A3B8] focus:outline-none"
                             />
                           )}
 
@@ -759,13 +765,13 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                   ? `Clear ${slotLabel} search`
                                   : `Clear ${selectedSub?.name ?? slotLabel}`
                               }
-                              className="p-2 mr-1 text-[#6B7280] dark:text-[#64748B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] cursor-pointer shrink-0"
+                              className="p-2.5 mr-1 text-[#4B5563] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#FFFFFF] cursor-pointer shrink-0"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="w-4 h-4" />
                             </button>
                           ) : (
                             <ChevronDown
-                              className={`w-4 h-4 mr-3 text-[#6B7280] dark:text-[#64748B] shrink-0 pointer-events-none transition-transform ${
+                              className={`w-4 h-4 mr-3.5 text-[#6B7280] dark:text-[#94A3B8] shrink-0 pointer-events-none transition-transform ${
                                 isOpen ? 'rotate-180' : ''
                               }`}
                               aria-hidden="true"
@@ -778,14 +784,14 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                           <div
                             role="listbox"
                             aria-label={`${slotLabel} options`}
-                            className="absolute z-30 left-0 right-0 mt-1.5 bg-[#FFFFFF] dark:bg-[#161F33] border border-[#D1D5DB] dark:border-[#334155] rounded-lg shadow-xl max-h-72 overflow-y-auto divide-y divide-[#E5E7EB] dark:divide-[#1E293B]"
+                            className="absolute z-30 left-0 right-0 mt-1.5 bg-[#FFFFFF] dark:bg-[#161F33] border border-[#CBD5E1] dark:border-[#334155] rounded-xl shadow-xl max-h-[45vh] sm:max-h-72 overflow-y-auto divide-y divide-[#E5E7EB] dark:divide-[#1E293B]"
                           >
                             {loading ? (
-                              <div className="px-3 py-3 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                              <div className="px-3.5 py-3 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1]">
                                 Loading subjects…
                               </div>
                             ) : allOptions.length === 0 ? (
-                              <div className="px-3 py-3 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                              <div className="px-3.5 py-3 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1]">
                                 {query.trim()
                                   ? `No subjects matching "${query}" in ${slotLabel}.`
                                   : `No subjects assigned to ${slotLabel} yet.`}
@@ -796,7 +802,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               <>
                                 {dropdownData.streamSubjects.length > 0 && (
                                   <div>
-                                    <div className="px-3 py-1.5 text-[11px] font-semibold bg-[#F6F7F9] dark:bg-[#0F172A] text-[#1E3A8A] dark:text-[#60A5FA] sticky top-0 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+                                    <div className="px-3.5 py-2 text-xs font-semibold bg-[#F8FAFC] dark:bg-[#0F172A] text-[#1E3A8A] dark:text-[#93C5FD] sticky top-0 border-b border-[#E5E7EB] dark:border-[#1E293B]">
                                       {selectedStreamName} Subjects
                                     </div>
                                     <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
@@ -809,7 +815,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
 
                                 {dropdownData.otherSubjects.length > 0 && (
                                   <div>
-                                    <div className="px-3 py-1.5 text-[11px] font-semibold bg-[#F6F7F9] dark:bg-[#0F172A] text-[#5A626A] dark:text-[#94A3B8] sticky top-0 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+                                    <div className="px-3.5 py-2 text-xs font-semibold bg-[#F8FAFC] dark:bg-[#0F172A] text-[#4B5563] dark:text-[#CBD5E1] sticky top-0 border-b border-[#E5E7EB] dark:border-[#1E293B]">
                                       Other Stream Subjects
                                     </div>
                                     <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
@@ -828,8 +834,24 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                   })}
                 </div>
 
+                {selectedCount > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] pt-1">
+                    <span className="font-medium text-[#111827] dark:text-[#F8FAFC]">
+                      Active Combination:
+                    </span>
+                    <span>
+                      {SUBJECT_BASKETS.map((b) => {
+                        const subId = selectedByBasket[b.id];
+                        return subId ? subjectById.get(subId)?.name : null;
+                      })
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                )}
+
                 {mandatoryWarning && !isAllThreeSelected && (
-                  <div className="text-xs text-[#92400E] dark:text-[#FDE68A] bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-3.5 py-2.5">
+                  <div className="text-xs sm:text-sm text-[#92400E] dark:text-[#FDE68A] bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-4 py-3">
                     Please choose{' '}
                     <strong>
                       {missingBasketIds.map((id) => getStudentSlotLabel(id)).join(', ')}
@@ -841,86 +863,97 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
             </div>
 
             {/* Full-Width Matching Degree Programs Section */}
-            <div className="space-y-5">
+            <div className="space-y-4">
               {/* Summary & Filter Strip */}
-              <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-5 transition-colors duration-200">
-                <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E5E7EB] dark:border-[#1E293B]">
-                  <div className="flex flex-wrap items-baseline gap-4 text-sm">
+              <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-3.5 sm:p-4 transition-colors duration-200">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 w-full">
                     {!isAllThreeSelected ? (
-                      <span className="text-[#5A626A] dark:text-[#94A3B8]">
-                        Showing{' '}
-                        <strong className="font-mono-tabular text-[#1A1D20] dark:text-[#F1F5F9]">
-                          {filteredResults.length}
-                        </strong>{' '}
-                        courses ·{' '}
-                        <span className="text-[#B45309] dark:text-[#FBBF24] font-medium">
-                          Select all 3 subjects above for eligibility results
+                      <>
+                        <span className="text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] leading-snug">
+                          Showing{' '}
+                          <strong className="font-mono-tabular text-[#111827] dark:text-[#FFFFFF]">
+                            {filteredResults.length}
+                          </strong>{' '}
+                          courses ·{' '}
+                          <span className="text-[#B45309] dark:text-[#FCD34D] font-medium">
+                            Select {missingBasketIds.map((id) => getStudentSlotLabel(id)).join(', ')} above ({selectedCount}/3) for eligibility
+                          </span>
                         </span>
-                      </span>
+                        {missingBasketIds[0] && (
+                          <button
+                            type="button"
+                            onClick={() => openSlotContainer(missingBasketIds[0])}
+                            className="w-full sm:w-auto px-3 py-1.5 sm:py-1 text-xs font-semibold text-center bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg cursor-pointer shrink-0 transition-colors"
+                          >
+                            Choose {getStudentSlotLabel(missingBasketIds[0])} →
+                          </button>
+                        )}
+                      </>
                     ) : (
                       <>
-                        <span className="text-[#14532D] dark:text-[#4ADE80] font-medium">
-                          <span className="font-mono-tabular font-semibold">
-                            {counts.eligible}
-                          </span>{' '}
-                          Eligible
-                        </span>
-                        {counts.nearMatch > 0 && (
-                          <>
-                            <span aria-hidden="true" className="text-[#D1D5DB] dark:text-[#334155]">
-                              ·
-                            </span>
-                            <span className="text-[#B45309] dark:text-[#FBBF24] font-medium">
-                              <span className="font-mono-tabular font-semibold">
-                                {counts.nearMatch}
-                              </span>{' '}
-                              1 Subject Away
-                            </span>
-                          </>
-                        )}
-                        <span aria-hidden="true" className="text-[#D1D5DB] dark:text-[#334155]">
-                          ·
-                        </span>
-                        <span className="text-[#5A626A] dark:text-[#94A3B8]">
-                          <span className="font-mono-tabular text-[#1A1D20] dark:text-[#F1F5F9] font-medium">
-                            {counts.eligibleUniversities}
-                          </span>{' '}
-                          Universities
-                        </span>
+                        <div className="flex flex-wrap items-baseline gap-2.5 sm:gap-3 text-xs sm:text-sm">
+                          <span className="text-[#15803D] dark:text-[#4ADE80] font-semibold">
+                            <span className="font-mono-tabular">
+                              {counts.eligible}
+                            </span>{' '}
+                            Eligible
+                          </span>
+                          {counts.nearMatch > 0 && (
+                            <>
+                              <span aria-hidden="true" className="text-[#D1D5DB] dark:text-[#334155]">
+                                ·
+                              </span>
+                              <span className="text-[#B45309] dark:text-[#FCD34D] font-semibold">
+                                <span className="font-mono-tabular">
+                                  {counts.nearMatch}
+                                </span>{' '}
+                                1 Subject Away
+                              </span>
+                            </>
+                          )}
+                          <span aria-hidden="true" className="text-[#D1D5DB] dark:text-[#334155]">
+                            ·
+                          </span>
+                          <span className="text-[#4B5563] dark:text-[#CBD5E1]">
+                            <span className="font-mono-tabular text-[#111827] dark:text-[#FFFFFF] font-semibold">
+                              {counts.eligibleUniversities}
+                            </span>{' '}
+                            Universities
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowNearMatches((prev) => !prev)}
+                            className={`px-3 py-1.5 sm:py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                              showNearMatches
+                                ? 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] border-[#FDE68A] dark:border-[#92400E]'
+                                : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#4B5563] dark:text-[#CBD5E1] border-[#E5E7EB] dark:border-[#1E293B] hover:text-[#111827] dark:hover:text-[#FFFFFF]'
+                            }`}
+                          >
+                            {showNearMatches ? 'Showing' : 'Show'} 1-Subject-Away
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowIneligible((prev) => !prev)}
+                            className={`px-3 py-1.5 sm:py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                              showIneligible
+                                ? 'bg-[#EFF1F5] dark:bg-[#1E293B] text-[#111827] dark:text-[#FFFFFF] border-[#D1D5DB] dark:border-[#334155]'
+                                : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#4B5563] dark:text-[#CBD5E1] border-[#E5E7EB] dark:border-[#1E293B] hover:text-[#111827] dark:hover:text-[#FFFFFF]'
+                            }`}
+                          >
+                            {showIneligible ? 'Showing' : 'Show'} Non-Matching
+                          </button>
+                        </div>
                       </>
                     )}
                   </div>
-
-                  {isAllThreeSelected && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowNearMatches((prev) => !prev)}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                          showNearMatches
-                            ? 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FBBF24] border-[#FDE68A] dark:border-[#92400E]'
-                            : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
-                        }`}
-                      >
-                        {showNearMatches ? 'Showing' : 'Show'} 1-Subject-Away
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowIneligible((prev) => !prev)}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                          showIneligible
-                            ? 'bg-[#EFF1F5] dark:bg-[#1E293B] text-[#1A1D20] dark:text-[#F1F5F9] border-[#D1D5DB] dark:border-[#334155]'
-                            : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#5A626A] dark:text-[#94A3B8] border-[#E5E7EB] dark:border-[#1E293B] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
-                        }`}
-                      >
-                        {showIneligible ? 'Showing' : 'Show'} Non-Matching
-                      </button>
-                    </div>
-                  )}
                 </div>
 
                 {/* Course Search with Typeahead Suggestions + University Filter */}
-                <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="pt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                   <div className="relative">
                     <Search className="w-4 h-4 text-[#6B7280] dark:text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
@@ -1026,7 +1059,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                     value={universityFilter}
                     onChange={(e) => setUniversityFilter(e.target.value)}
                     aria-label="Filter by university"
-                    className="w-full px-3 py-2 text-sm bg-[#F6F7F9] dark:bg-[#0B111E] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#1A1D20] dark:text-[#F1F5F9] focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#60A5FA]"
+                    className="w-full min-w-0 max-w-full px-3 py-2 text-sm bg-[#F6F7F9] dark:bg-[#0B111E] border border-[#E5E7EB] dark:border-[#334155] rounded-lg text-[#1A1D20] dark:text-[#F1F5F9] focus:outline-none focus:border-[#1E3A8A] dark:focus:border-[#60A5FA]"
                   >
                     <option value="all">All Universities ({catalog.universities.length})</option>
                     {catalog.universities.map((uni) => (
@@ -1037,28 +1070,6 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                   </select>
                 </div>
               </div>
-
-              {/* Mandatory 3-Subject Banner when incomplete */}
-              {!loading && !isAllThreeSelected && (
-                <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-[#334155] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-[#5A626A] dark:text-[#94A3B8]">
-                    <span className="font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
-                      3-Subject Selection Incomplete ({selectedCount}/3):
-                    </span>{' '}
-                    Choose{' '}
-                    {missingBasketIds.map((id) => getStudentSlotLabel(id)).join(', ')} to evaluate your degree eligibility.
-                  </div>
-                  {missingBasketIds[0] && (
-                    <button
-                      type="button"
-                      onClick={() => openSlotContainer(missingBasketIds[0])}
-                      className="px-3 py-1.5 text-xs font-semibold bg-[#1E3A8A] hover:bg-[#172554] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8] text-white rounded-lg cursor-pointer shrink-0 transition-colors"
-                    >
-                      Choose {getStudentSlotLabel(missingBasketIds[0])} →
-                    </button>
-                  )}
-                </div>
-              )}
 
               {/* Results List */}
               {loading ? (
@@ -1072,10 +1083,10 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                 </div>
               ) : filteredResults.length === 0 ? (
                 <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 text-center">
-                  <h3 className="font-display text-xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-2">
+                  <h3 className="font-sans text-xl font-bold text-[#111827] dark:text-[#FFFFFF] mb-2">
                     No degree programs match this combination
                   </h3>
-                  <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] max-w-md mx-auto mb-5">
+                  <p className="text-sm text-[#4B5563] dark:text-[#CBD5E1] max-w-md mx-auto mb-5">
                     Try switching to All Streams, enabling 1-Subject-Away suggestions, or changing one of your 3 chosen subjects.
                   </p>
                   <div className="flex flex-wrap justify-center gap-3">
@@ -1083,7 +1094,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                       <button
                         type="button"
                         onClick={() => setShowNearMatches(true)}
-                        className="px-4 py-2 text-xs font-medium bg-[#FFFFFF] dark:bg-[#0F172A] border border-[#D1D5DB] dark:border-[#334155] text-[#1A1D20] dark:text-[#F1F5F9] rounded-lg hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B] cursor-pointer"
+                        className="px-4 py-2 text-xs font-medium bg-[#FFFFFF] dark:bg-[#0F172A] border border-[#D1D5DB] dark:border-[#334155] text-[#111827] dark:text-[#FFFFFF] rounded-lg hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B] cursor-pointer"
                       >
                         Show 1-Subject-Away
                       </button>
@@ -1119,32 +1130,38 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                           onClick={() =>
                             setExpandedCourseId(isExpanded ? null : result.course.id)
                           }
-                          className="w-full text-left p-5 sm:p-6 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] rounded-xl"
+                          aria-expanded={isExpanded}
+                          className="group w-full text-left p-3.5 sm:p-5 pb-2.5 sm:pb-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] dark:focus-visible:outline-[#60A5FA] rounded-xl"
                         >
-                          {/* Highlighted University Line + Secondary Metadata */}
-                          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-2">
-                            <p className="text-sm font-semibold text-[#1E3A8A] dark:text-[#60A5FA] tracking-tight">
-                              {uni?.name ?? result.course.universityId}
+                          {/* Primary Degree Title */}
+                          <h3 className="font-sans text-base sm:text-lg lg:text-[19px] font-bold text-[#111827] dark:text-[#FFFFFF] leading-snug tracking-tight">
+                            {result.course.name}
+                          </h3>
+
+                          {/* Dream-Vibe Highlighted University Name + Faculty & Code Metadata */}
+                          <div className="mt-1.5 flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline justify-between gap-1 sm:gap-x-4">
+                            <p className="inline-flex flex-wrap items-center gap-1.5 text-[13px] sm:text-[15px] font-bold text-[#6D28D9] dark:text-[#C084FC] leading-snug">
+                              <GraduationCap className="w-4 h-4 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" aria-hidden="true" />
+                              <span>{uni?.name ?? result.course.universityId}</span>
                               {uni?.shortCode && (
-                                <span className="ml-1.5 font-mono-tabular text-xs font-medium text-[#5A626A] dark:text-[#94A3B8]">
+                                <span className="font-mono-tabular text-xs sm:text-sm font-semibold text-[#7C3AED] dark:text-[#D8B4FE]">
                                   ({uni.shortCode})
                                 </span>
                               )}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A626A] dark:text-[#94A3B8]">
                               {result.course.facultyName && (
-                                <>
-                                  <span>{result.course.facultyName}</span>
-                                  <span aria-hidden="true">·</span>
-                                </>
+                                <span className="font-normal text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1]">
+                                  · {result.course.facultyName}
+                                </span>
                               )}
-                              <span className="font-mono-tabular">
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] shrink-0">
+                              <span className="font-mono-tabular font-medium text-[#111827] dark:text-[#F1F5F9]">
                                 Code {result.course.courseCode}
                               </span>
                               {result.course.durationYears && (
                                 <>
                                   <span aria-hidden="true">·</span>
-                                  <span className="font-mono-tabular font-medium text-[#D97706] dark:text-[#FBBF24]">
+                                  <span className="font-mono-tabular font-medium text-[#374151] dark:text-[#CBD5E1]">
                                     {result.course.durationYears} Years
                                   </span>
                                 </>
@@ -1152,52 +1169,39 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                             </div>
                           </div>
 
-                          <div className="flex items-start justify-between gap-4">
-                            <h3 className="font-display text-xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
-                              {result.course.name}
-                            </h3>
-                            <span className="text-[#5A626A] dark:text-[#94A3B8] shrink-0 mt-1">
-                              {isExpanded ? (
-                                <ChevronUp className="w-4 h-4" />
-                              ) : (
-                                <ChevronDown className="w-4 h-4" />
-                              )}
-                            </span>
-                          </div>
-
-                          {/* Status & Pathway Summary */}
-                          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+                          {/* Eligibility Status & Pathway Summary */}
+                          <div className="mt-2.5 pt-2.5 border-t border-[#F1F5F9] dark:border-[#1E293B] flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
                             {!isAllThreeSelected ? (
-                              <span className="text-[#5A626A] dark:text-[#94A3B8]">
+                              <span className="text-[#4B5563] dark:text-[#CBD5E1]">
                                 Streams: {streamLabels || 'Any Stream'} ·{' '}
                                 {result.course.pathways.length} subject pathway
                                 {result.course.pathways.length === 1 ? '' : 's'}
                               </span>
                             ) : result.status === 'eligible' ? (
-                              <span className="inline-flex items-center gap-1.5 text-[#14532D] dark:text-[#4ADE80] font-medium">
+                              <span className="inline-flex flex-wrap items-center gap-1.5 text-[#15803D] dark:text-[#4ADE80] font-semibold">
                                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                                 <span>Eligible</span>
                                 {summaryText && (
-                                  <span className="font-normal text-[#5A626A] dark:text-[#94A3B8]">
+                                  <span className="font-normal text-[#374151] dark:text-[#CBD5E1]">
                                     — {summaryText}
                                   </span>
                                 )}
                               </span>
                             ) : result.status === 'near-match' ? (
-                              <span className="inline-flex items-center gap-1.5 text-[#B45309] dark:text-[#FBBF24] font-medium">
+                              <span className="inline-flex flex-wrap items-center gap-1.5 text-[#B45309] dark:text-[#FBBF24] font-semibold">
                                 <AlertCircle className="w-4 h-4 shrink-0" />
                                 <span>1 Subject Away</span>
                                 {summaryText && (
-                                  <span className="font-normal text-[#5A626A] dark:text-[#94A3B8]">
+                                  <span className="font-normal text-[#374151] dark:text-[#CBD5E1]">
                                     — {summaryText}
                                   </span>
                                 )}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 text-[#5A626A] dark:text-[#94A3B8] font-medium">
+                              <span className="inline-flex flex-wrap items-center gap-1.5 text-[#4B5563] dark:text-[#94A3B8] font-semibold">
                                 <X className="w-4 h-4 shrink-0" />
                                 <span>Not Eligible</span>
-                                <span className="font-normal text-[#5A626A] dark:text-[#94A3B8]">
+                                <span className="font-normal text-[#4B5563] dark:text-[#94A3B8]">
                                   —{' '}
                                   {summaryText ??
                                     'Does not match selected stream or 3 subjects'}
@@ -1205,42 +1209,54 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               </span>
                             )}
                           </div>
+
+                          {/* Bottom-Center Icon-Only Expand Indicator (when collapsed) */}
+                          {!isExpanded && (
+                            <div className="mt-2.5 flex justify-center">
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex items-center justify-center w-9 h-6 rounded-lg bg-[#F5F3FF] group-hover:bg-[#EDE9FE] dark:bg-[#2E1065]/45 dark:group-hover:bg-[#4C1D95]/65 border border-[#DDD6FE] dark:border-[#6D28D9]/55 text-[#6D28D9] dark:text-[#C084FC] transition-colors"
+                              >
+                                <ChevronDown className="w-4 h-4" />
+                              </span>
+                            </div>
+                          )}
                         </button>
 
                         {/* Expanded Details */}
                         {isExpanded && (
-                          <div className="px-5 sm:px-6 pb-6 pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-4">
+                          <div className="px-3.5 sm:px-5 pb-3.5 sm:pb-4 pt-3.5 sm:pt-4 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-4">
                             {result.course.overview && (
-                              <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
+                              <p className="text-sm sm:text-[15px] text-[#1F2937] dark:text-[#E2E8F0] leading-relaxed">
                                 {result.course.overview}
                               </p>
                             )}
 
-                            <div className="flex flex-wrap gap-6 text-xs text-[#5A626A] dark:text-[#94A3B8]">
-                              <div>
-                                <span className="block text-[#6B7280] dark:text-[#64748B] mb-0.5">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                              <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] rounded-lg px-3.5 py-2.5">
+                                <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[#94A3B8] mb-0.5">
                                   Allowed Streams
                                 </span>
-                                <span className="text-[#1A1D20] dark:text-[#F1F5F9] font-medium">
+                                <span className="text-sm font-semibold text-[#111827] dark:text-[#FFFFFF]">
                                   {streamLabels || 'Open'}
                                 </span>
                               </div>
                               {result.course.durationYears && (
-                                <div>
-                                  <span className="block text-[#6B7280] dark:text-[#64748B] mb-0.5">
+                                <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] rounded-lg px-3.5 py-2.5">
+                                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[#94A3B8] mb-0.5">
                                     Duration
                                   </span>
-                                  <span className="font-mono-tabular text-[#D97706] dark:text-[#FBBF24] font-medium">
+                                  <span className="font-mono-tabular text-sm font-semibold text-[#111827] dark:text-[#FFFFFF]">
                                     {result.course.durationYears} Years
                                   </span>
                                 </div>
                               )}
                               {result.course.medium && (
-                                <div>
-                                  <span className="block text-[#6B7280] dark:text-[#64748B] mb-0.5">
+                                <div className="bg-[#F8FAFC] dark:bg-[#0F172A] border border-[#E5E7EB] dark:border-[#1E293B] rounded-lg px-3.5 py-2.5">
+                                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] dark:text-[#94A3B8] mb-0.5">
                                     Medium
                                   </span>
-                                  <span className="text-[#1A1D20] dark:text-[#F1F5F9] font-medium">
+                                  <span className="text-sm font-semibold text-[#111827] dark:text-[#FFFFFF]">
                                     {result.course.medium}
                                   </span>
                                 </div>
@@ -1251,7 +1267,7 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               result.bestPathway?.exclusionConflicts &&
                               result.bestPathway.exclusionConflicts.length > 0 &&
                               summaryText && (
-                                <div className="bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-3.5 py-2.5 text-xs text-[#92400E] dark:text-[#FDE68A]">
+                                <div className="bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-3.5 py-2.5 text-xs sm:text-sm text-[#92400E] dark:text-[#FDE68A]">
                                   <span className="font-semibold">Combination Conflict:</span>{' '}
                                   {summaryText}
                                 </div>
@@ -1259,14 +1275,14 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
 
                             {result.course.excludedSubjectGroups &&
                               result.course.excludedSubjectGroups.length > 0 && (
-                                <div>
-                                  <h4 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8] mb-1.5">
+                                <div className="bg-[#FFFBEB] dark:bg-[#451A03]/30 border border-[#FDE68A] dark:border-[#92400E]/60 rounded-lg p-3.5">
+                                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#92400E] dark:text-[#FDE68A] mb-1.5">
                                     Subject Combination Restrictions (At Most 1 per Group)
                                   </h4>
-                                  <ul className="space-y-1 text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                                  <ul className="space-y-1 text-xs sm:text-[13px] text-[#78350F] dark:text-[#FDE68A]/90">
                                     {result.course.excludedSubjectGroups.map((group, gIdx) => (
                                       <li key={gIdx}>
-                                        <span className="font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                                        <span className="font-semibold">
                                           {group.label}:
                                         </span>{' '}
                                         {group.subjectIds
@@ -1279,8 +1295,8 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                               )}
 
                             <div>
-                              <h4 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8] mb-2">
-                                Accepted 3-Subject Pathways
+                              <h4 className="text-xs sm:text-sm font-bold text-[#111827] dark:text-[#FFFFFF] mb-2.5">
+                                Accepted 3-Subject Pathways ({result.course.pathways.length})
                               </h4>
                               <div className="space-y-3">
                                 {result.course.pathways.map((pathway, idx) => {
@@ -1308,23 +1324,23 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                   return (
                                     <div
                                       key={idx}
-                                      className="bg-[#F6F7F9] dark:bg-[#0B111E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-lg px-4 py-3 text-xs space-y-2.5"
+                                      className="bg-[#F8FAFC] dark:bg-[#0B111E] border border-[#CBD5E1] dark:border-[#334155] rounded-xl p-3.5 sm:p-4 space-y-3"
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <p className="font-medium text-[#1A1D20] dark:text-[#F1F5F9]">
+                                        <p className="text-sm font-bold text-[#111827] dark:text-[#FFFFFF]">
                                           {formatVisitorSummaryText(
                                             pathway.label || `Pathway ${idx + 1}`
                                           )}
                                         </p>
                                         {totalCombos > 0 && (
-                                          <span className="font-mono-tabular text-[11px] text-[#5A626A] dark:text-[#94A3B8]">
+                                          <span className="font-mono-tabular text-xs font-semibold text-[#6D28D9] dark:text-[#C084FC]">
                                             {totalCombos} combination{totalCombos === 1 ? '' : 's'}
                                           </span>
                                         )}
                                       </div>
 
                                       {hasBasketPools(pathway) && (
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                                           {SUBJECT_BASKETS.map((b) => {
                                             const poolIds = getPathwayBasketPool(pathway, b.id);
                                             const isAllMode = isAllSubjectsPool(poolIds);
@@ -1353,15 +1369,15 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                             return (
                                               <div
                                                 key={b.id}
-                                                className={`rounded-md border px-2.5 py-2 ${
+                                                className={`rounded-lg border px-3 py-2.5 ${
                                                   isConflicting
                                                     ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E]'
                                                     : isAllThreeSelected && isMatched
-                                                    ? 'bg-[#F0FDF4] dark:bg-[#052E16]/50 border-[#BBF7D0] dark:border-[#166534]'
+                                                    ? 'bg-[#F0FDF4] dark:bg-[#052E16]/50 border-[#86EFAC] dark:border-[#166534]'
                                                     : 'bg-[#FFFFFF] dark:bg-[#131C2E] border-[#E5E7EB] dark:border-[#1E293B]'
                                                 }`}
                                               >
-                                                <p className="font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-1">
+                                                <p className="text-xs sm:text-[13px] font-bold text-[#111827] dark:text-[#FFFFFF] mb-1">
                                                   {getStudentSlotLabel(b.id)} (
                                                   {isAllMode
                                                     ? `All ${catalog.subjects.length}`
@@ -1369,17 +1385,17 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                                   )
                                                 </p>
                                                 {isConflicting && chosenSubject ? (
-                                                  <p className="text-[11px] font-medium text-[#B45309] dark:text-[#FBBF24] mb-1">
+                                                  <p className="text-xs font-semibold text-[#B45309] dark:text-[#FBBF24] mb-1">
                                                     Conflict: {chosenSubject.name}
                                                   </p>
                                                 ) : (
                                                   matchedSubject && (
-                                                    <p className="text-[11px] font-medium text-[#14532D] dark:text-[#4ADE80] mb-1">
+                                                    <p className="text-xs font-semibold text-[#15803D] dark:text-[#4ADE80] mb-1">
                                                       Matched: {matchedSubject.name}
                                                     </p>
                                                   )
                                                 )}
-                                                <p className="text-[#5A626A] dark:text-[#94A3B8] leading-relaxed">
+                                                <p className="text-xs sm:text-[13px] font-medium text-[#374151] dark:text-[#E2E8F0] leading-relaxed">
                                                   {isAllMode
                                                     ? 'All A/L Subjects (existing & future)'
                                                     : poolIds.length > 0
@@ -1397,6 +1413,18 @@ export function EligibilityFinder({ onNavigate }: EligibilityFinderProps) {
                                   );
                                 })}
                               </div>
+                            </div>
+
+                            {/* Bottom-Center Icon-Only Collapse Button */}
+                            <div className="pt-1 flex justify-center">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedCourseId(null)}
+                                aria-label="Collapse course pathways"
+                                className="inline-flex items-center justify-center w-9 h-6 rounded-lg bg-[#F5F3FF] hover:bg-[#EDE9FE] dark:bg-[#2E1065]/45 dark:hover:bg-[#4C1D95]/65 border border-[#DDD6FE] dark:border-[#6D28D9]/55 text-[#6D28D9] dark:text-[#C084FC] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6D28D9] dark:focus-visible:outline-[#C084FC]"
+                              >
+                                <ChevronUp className="w-4 h-4" />
+                              </button>
                             </div>
                           </div>
                         )}

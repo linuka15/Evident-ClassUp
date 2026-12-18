@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ExternalLink, Search, X } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
-import { ThemeToggle } from './ThemeToggle';
 import {
   countTotalBasketCombinations,
   getPathwayBasketPool,
@@ -33,6 +32,16 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
   const [subjectSearch, setSubjectSearch] = useState('');
   const [subjectSuggestionsOpen, setSubjectSuggestionsOpen] = useState(false);
   const [basketFilter, setBasketFilter] = useState<SubjectBasketId | 'all'>('all');
+  const prospectusRef = useRef<HTMLDivElement>(null);
+
+  const handleSelectUniversity = (uniId: string) => {
+    setSelectedUniId(uniId);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        prospectusRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
+    }
+  };
 
   const subjectById = useMemo(() => {
     const map = new Map<string, ALSubject>();
@@ -178,25 +187,25 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
     <div>
       {/* Alternating Institutional Directory Header */}
       <div className="bg-[#FFFFFF] dark:bg-[#0F172A] border-b border-[#E5E7EB] dark:border-[#1E293B] transition-colors duration-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-10 flex flex-wrap items-end justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-6">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-2">
+            <p className="text-[11px] sm:text-xs font-semibold tracking-wider text-[#1E3A8A] dark:text-[#60A5FA] mb-1">
               Institutional Directory
             </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#1A1D20] dark:text-[#F1F5F9]">
+            <h1 className="font-sans text-xl sm:text-3xl font-bold text-[#111827] dark:text-[#FFFFFF] tracking-tight">
               Universities &amp; Subject Index
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 p-1 bg-[#EFF1F5] dark:bg-[#131C2E] rounded-lg border border-[#E5E7EB] dark:border-[#1E293B]">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <div className="flex items-center gap-1 p-1 bg-[#EFF1F5] dark:bg-[#131C2E] rounded-lg border border-[#E5E7EB] dark:border-[#1E293B] w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setViewMode('universities')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap text-center ${
                   viewMode === 'universities'
-                    ? 'bg-[#FFFFFF] dark:bg-[#1E293B] text-[#1A1D20] dark:text-[#F1F5F9] shadow-xs'
-                    : 'text-[#5A626A] dark:text-[#94A3B8] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1E293B] text-[#111827] dark:text-[#FFFFFF] shadow-xs'
+                    : 'text-[#4B5563] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#FFFFFF]'
                 }`}
               >
                 Universities ({catalog.universities.length})
@@ -204,29 +213,27 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
               <button
                 type="button"
                 onClick={() => setViewMode('subjects')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap text-center ${
                   viewMode === 'subjects'
-                    ? 'bg-[#FFFFFF] dark:bg-[#1E293B] text-[#1A1D20] dark:text-[#F1F5F9] shadow-xs'
-                    : 'text-[#5A626A] dark:text-[#94A3B8] hover:text-[#1A1D20] dark:hover:text-[#F1F5F9]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#1E293B] text-[#111827] dark:text-[#FFFFFF] shadow-xs'
+                    : 'text-[#4B5563] dark:text-[#CBD5E1] hover:text-[#111827] dark:hover:text-[#FFFFFF]'
                 }`}
               >
                 A/L Subjects ({catalog.subjects.length})
               </button>
             </div>
-
-            <ThemeToggle />
           </div>
         </div>
       </div>
 
       {/* Directory Content Workspace */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8">
         {loading ? (
           <div className="h-64 bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl animate-pulse" />
         ) : viewMode === 'universities' ? (
           catalog.universities.length === 0 ? (
             <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-10 text-center max-w-xl mx-auto">
-              <h2 className="font-display text-xl font-semibold text-[#1A1D20] dark:text-[#F1F5F9] mb-2">
+              <h2 className="font-sans text-xl font-bold text-[#111827] dark:text-[#FFFFFF] mb-2">
                 University directory is being updated
               </h2>
               <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] mb-5">
@@ -241,9 +248,9 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
               {/* University & Course Search List */}
-              <div className="lg:col-span-4 bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 space-y-3 transition-colors duration-200">
+              <div className="lg:col-span-4 bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-3.5 sm:p-4 space-y-3 transition-colors duration-200">
                 <div className="relative">
                   <Search className="w-4 h-4 text-[#6B7280] dark:text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -288,7 +295,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                             type="button"
                             onMouseDown={(e) => {
                               e.preventDefault();
-                              setSelectedUniId(uni.id);
+                              handleSelectUniversity(uni.id);
                               setSearch(uni.name);
                               setUniSuggestionsOpen(false);
                             }}
@@ -308,7 +315,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                               type="button"
                               onMouseDown={(e) => {
                                 e.preventDefault();
-                                setSelectedUniId(course.universityId);
+                                handleSelectUniversity(course.universityId);
                                 setSearch(course.name);
                                 setUniSuggestionsOpen(false);
                               }}
@@ -325,7 +332,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                     )}
                 </div>
 
-                <div className="space-y-1.5 max-h-[560px] overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 sm:gap-2 max-h-60 sm:max-h-72 lg:max-h-[560px] overflow-y-auto">
                   {filteredUniversities.map((uni) => {
                     const isActive = activeUniversity?.id === uni.id;
                     const courseCount = catalog.courses.filter(
@@ -335,8 +342,8 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                       <button
                         key={uni.id}
                         type="button"
-                        onClick={() => setSelectedUniId(uni.id)}
-                        className={`w-full text-left px-3.5 py-3 rounded-lg border transition-colors cursor-pointer ${
+                        onClick={() => handleSelectUniversity(uni.id)}
+                        className={`w-full text-left px-3 sm:px-3.5 py-2.5 sm:py-3 rounded-lg border transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[#1E3A8A] text-white border-[#1E3A8A] dark:bg-[#2563EB] dark:border-[#2563EB]'
                             : 'bg-[#FFFFFF] dark:bg-[#0F172A] text-[#1A1D20] dark:text-[#F1F5F9] border-[#E5E7EB] dark:border-[#1E293B] hover:bg-[#F6F7F9] dark:hover:bg-[#1E293B]'
@@ -344,24 +351,24 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                       >
                         <div className="flex items-center justify-between gap-2 text-xs mb-1">
                           <span
-                            className={`font-mono-tabular ${
-                              isActive ? 'text-white/85' : 'text-[#5A626A] dark:text-[#94A3B8]'
+                            className={`font-mono-tabular font-bold ${
+                              isActive ? 'text-white/95' : 'text-[#6D28D9] dark:text-[#C084FC]'
                             }`}
                           >
                             {uni.shortCode}
                           </span>
                           <span
                             className={`font-mono-tabular ${
-                              isActive ? 'text-white/85' : 'text-[#6B7280] dark:text-[#64748B]'
+                              isActive ? 'text-white/85' : 'text-[#4B5563] dark:text-[#94A3B8]'
                             }`}
                           >
                             {courseCount} course{courseCount === 1 ? '' : 's'}
                           </span>
                         </div>
-                        <p className="text-sm font-medium leading-snug">{uni.name}</p>
+                        <p className="text-sm sm:text-[15px] font-semibold leading-snug">{uni.name}</p>
                         <p
-                          className={`text-xs mt-0.5 ${
-                            isActive ? 'text-white/80' : 'text-[#5A626A] dark:text-[#94A3B8]'
+                          className={`text-xs mt-1 ${
+                            isActive ? 'text-white/85' : 'text-[#4B5563] dark:text-[#CBD5E1]'
                           }`}
                         >
                           {uni.city}
@@ -374,12 +381,12 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
               </div>
 
               {/* Active University Prospectus */}
-              <div className="lg:col-span-8">
+              <div ref={prospectusRef} className="lg:col-span-8 scroll-mt-24">
                 {activeUniversity && (
-                  <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-6 sm:p-8 space-y-6 transition-colors duration-200">
-                    <div className="border-b border-[#E5E7EB] dark:border-[#1E293B] pb-6">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A626A] dark:text-[#94A3B8] mb-2">
-                        <span className="font-mono-tabular font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
+                  <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6 transition-colors duration-200">
+                    <div className="border-b border-[#E5E7EB] dark:border-[#1E293B] pb-5 sm:pb-6">
+                      <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] mb-2">
+                        <span className="font-mono-tabular font-bold text-[#6D28D9] dark:text-[#C084FC]">
                           {activeUniversity.shortCode}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -393,8 +400,8 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-start justify-between gap-4">
-                        <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1A1D20] dark:text-[#F1F5F9]">
+                      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start justify-between gap-2.5 sm:gap-4">
+                        <h2 className="font-sans text-xl sm:text-2xl lg:text-3xl font-bold text-[#6D28D9] dark:text-[#C084FC] tracking-tight">
                           {activeUniversity.name}
                         </h2>
                         {activeUniversity.website && /^https?:\/\//i.test(activeUniversity.website) && (
@@ -402,7 +409,7 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                             href={activeUniversity.website}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A8A] dark:text-[#60A5FA] hover:text-[#172554] dark:hover:text-[#93C5FD] hover:underline"
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#1E3A8A] dark:text-[#93C5FD] hover:text-[#172554] dark:hover:text-[#BFDBFE] hover:underline shrink-0"
                           >
                             Official Website
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -411,21 +418,21 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                       </div>
 
                       {activeUniversity.notes && (
-                        <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] mt-3 leading-relaxed">
+                        <p className="text-sm text-[#4B5563] dark:text-[#CBD5E1] mt-3 leading-relaxed">
                           {activeUniversity.notes}
                         </p>
                       )}
 
                       {activeUniversity.faculties.length > 0 && (
-                        <div className="mt-4 text-xs text-[#5A626A] dark:text-[#94A3B8]">
-                          <span className="font-medium text-[#1A1D20] dark:text-[#F1F5F9]">Faculties: </span>
+                        <div className="mt-4 text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1]">
+                          <span className="font-semibold text-[#111827] dark:text-[#FFFFFF]">Faculties: </span>
                           {activeUniversity.faculties.join(' · ')}
                         </div>
                       )}
                     </div>
 
                     <div>
-                      <h3 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8] mb-4">
+                      <h3 className="text-xs sm:text-sm font-semibold tracking-wider text-[#4B5563] dark:text-[#CBD5E1] mb-4">
                         Degree Programs ({coursesForActiveUni.length})
                       </h3>
 
@@ -436,24 +443,26 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
                       ) : (
                         <div className="divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
                           {coursesForActiveUni.map((course) => (
-                            <div key={course.id} className="py-4 first:pt-0 last:pb-0">
-                              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
-                                <h4 className="font-display text-lg font-semibold text-[#1A1D20] dark:text-[#F1F5F9]">
+                            <div key={course.id} className="py-4 sm:py-5 first:pt-0 last:pb-0">
+                              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline justify-between gap-1 sm:gap-2 mb-1.5">
+                                <h4 className="font-sans text-base sm:text-lg lg:text-xl font-bold text-[#111827] dark:text-[#FFFFFF] leading-snug tracking-tight">
                                   {course.name}
                                 </h4>
-                                <div className="flex items-center gap-2 font-mono-tabular text-xs text-[#5A626A] dark:text-[#94A3B8]">
-                                  <span>Code {course.courseCode}</span>
+                                <div className="flex items-center gap-2 font-mono-tabular text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] shrink-0">
+                                  <span className="font-medium text-[#111827] dark:text-[#F1F5F9]">
+                                    Code {course.courseCode}
+                                  </span>
                                   {course.durationYears && (
                                     <>
                                       <span aria-hidden="true">·</span>
-                                      <span className="text-[#D97706] dark:text-[#FBBF24] font-medium">
+                                      <span className="text-[#374151] dark:text-[#CBD5E1] font-medium">
                                         {course.durationYears} Years
                                       </span>
                                     </>
                                   )}
                                 </div>
                               </div>
-                              <p className="text-xs text-[#5A626A] dark:text-[#94A3B8] mb-2">
+                              <p className="text-xs sm:text-sm text-[#4B5563] dark:text-[#CBD5E1] mb-2.5">
                                 {course.facultyName ? `${course.facultyName} · ` : ''}
                                 Streams:{' '}
                                 {course.allowedStreamIds
@@ -513,8 +522,8 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
         ) : (
           /* Subjects Index Table with Basket categorization and typeahead search */
           <div className="space-y-4">
-            <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 transition-colors duration-200">
-              <div className="relative flex-1 min-w-[220px]">
+            <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 transition-colors duration-200">
+              <div className="relative w-full lg:flex-1 lg:min-w-[220px]">
                 <Search className="w-4 h-4 text-[#6B7280] dark:text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -598,7 +607,42 @@ export function UniversityDirectory({ onNavigate }: UniversityDirectoryProps) {
             </div>
 
             <div className="bg-[#FFFFFF] dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-[#1E293B] rounded-xl overflow-hidden transition-colors duration-200">
-              <div className="overflow-x-auto">
+              {/* Mobile & Small Tablet Cards */}
+              <div className="md:hidden divide-y divide-[#E5E7EB] dark:divide-[#1E293B]">
+                {filteredSubjects.length === 0 ? (
+                  <div className="py-10 px-4 text-center text-sm text-[#5A626A] dark:text-[#94A3B8]">
+                    No A/L subjects match this filter.
+                  </div>
+                ) : (
+                  filteredSubjects.map((sub) => (
+                    <div key={sub.id} className="p-4 space-y-1.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="text-sm font-semibold text-[#111827] dark:text-[#FFFFFF] leading-snug">
+                          {sub.name}
+                        </p>
+                        <span className="font-mono-tabular text-xs font-medium text-[#4B5563] dark:text-[#CBD5E1] shrink-0">
+                          {sub.code}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-[#1E3A8A] dark:text-[#60A5FA]">
+                          {formatStudentSlots(sub.baskets)}
+                        </span>
+                        <span className="font-mono-tabular text-[#4B5563] dark:text-[#CBD5E1]">
+                          {subjectCourseCounts.get(sub.id) ?? 0} linked courses
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#5A626A] dark:text-[#94A3B8]">
+                        {sub.streamIds.map((id) => streamById.get(id) ?? id).join(' · ') || 'General'}
+                        {sub.isCommon ? ' · Cross-stream' : ''}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Tablet (md+) & Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-[#E5E7EB] dark:border-[#1E293B] bg-[#F6F7F9] dark:bg-[#0F172A] text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8]">

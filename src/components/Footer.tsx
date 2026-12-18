@@ -10,25 +10,25 @@ export function Footer({ onNavigate }: FooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#FFFFFF] dark:bg-[#0F172A] border-t border-[#E5E7EB] dark:border-[#1E293B] mt-16 transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 pb-8 border-b border-[#E5E7EB] dark:border-[#1E293B]">
+    <footer className="bg-[#FFFFFF] dark:bg-[#0F172A] border-t border-[#E5E7EB] dark:border-[#1E293B] mt-10 sm:mt-16 transition-colors duration-200">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-6 sm:gap-8 pb-6 sm:pb-8 border-b border-[#E5E7EB] dark:border-[#1E293B]">
           {/* Brand Summary */}
-          <div className="md:col-span-5 space-y-3">
+          <div className="sm:col-span-2 md:col-span-5 space-y-2.5 sm:space-y-3">
             <button
               type="button"
               onClick={() => onNavigate('finder')}
-              className="font-display text-lg font-bold text-[#1A1D20] dark:text-[#F1F5F9] cursor-pointer"
+              className="font-sans text-lg font-bold text-[#111827] dark:text-[#FFFFFF] cursor-pointer"
             >
               Evident ClassUp
             </button>
-            <p className="text-sm text-[#5A626A] dark:text-[#94A3B8] max-w-sm leading-relaxed">
+            <p className="text-sm text-[#4B5563] dark:text-[#CBD5E1] max-w-sm leading-relaxed">
               Helping Sri Lankan GCE A/L students explore eligible university degree programs based on their stream and three selected subjects.
             </p>
           </div>
 
           {/* Navigation */}
-          <div className="md:col-span-3 space-y-3">
+          <div className="md:col-span-3 space-y-2.5 sm:space-y-3">
             <h2 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8]">
               Explore
             </h2>
@@ -37,7 +37,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('finder')}
-                  className="hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer"
+                  className="hover:text-[#111827] dark:hover:text-[#FFFFFF] transition-colors cursor-pointer py-0.5"
                 >
                   Eligibility Finder
                 </button>
@@ -46,7 +46,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('directory')}
-                  className="hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer"
+                  className="hover:text-[#111827] dark:hover:text-[#FFFFFF] transition-colors cursor-pointer py-0.5"
                 >
                   Universities &amp; Subjects
                 </button>
@@ -55,7 +55,7 @@ export function Footer({ onNavigate }: FooterProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('about')}
-                  className="hover:text-[#1A1D20] dark:hover:text-[#F1F5F9] transition-colors cursor-pointer"
+                  className="hover:text-[#111827] dark:hover:text-[#FFFFFF] transition-colors cursor-pointer py-0.5"
                 >
                   About Evident ClassUp
                 </button>
@@ -64,7 +64,7 @@ export function Footer({ onNavigate }: FooterProps) {
           </div>
 
           {/* Connect / Facebook */}
-          <div className="md:col-span-4 space-y-3">
+          <div className="md:col-span-4 space-y-2.5 sm:space-y-3">
             <h2 className="text-xs font-semibold tracking-wider text-[#5A626A] dark:text-[#94A3B8]">
               Community
             </h2>
