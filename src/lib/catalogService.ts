@@ -280,7 +280,7 @@ const SNAPSHOT_COLLECTION = 'catalogSnapshots';
 const SNAPSHOT_META_ID = 'meta';
 const SNAPSHOT_PUBLISHED_ID = 'published';
 const PUBLIC_CATALOG_CACHE_KEY = 'evident_classup_public_catalog_v1';
-const PUBLIC_CATALOG_TTL_MS = 15 * 60 * 1000;
+const PUBLIC_CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_SNAPSHOT_BYTES = 900_000;
 
 interface CachedPublicCatalog {
@@ -290,19 +290,22 @@ interface CachedPublicCatalog {
 }
 
 function normalizeAndSortCatalog(raw: Partial<CatalogData>): CatalogData {
-  const streams = [...(raw.streams ?? [])].sort(
-    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
-  );
+  const streams = [...(raw.streams ?? [])]
+    .map((s) => ({ ...s, isPublished: s.isPublished ?? true }))
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name));
   const subjects: ALSubject[] = (raw.subjects ?? [])
     .map((sub) => ({
       ...sub,
       baskets: normalizeSubjectBaskets(sub),
+      isPublished: sub.isPublished ?? true,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const universities = [...(raw.universities ?? [])].sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
-  const courses = [...(raw.courses ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const universities = [...(raw.universities ?? [])]
+    .map((u) => ({ ...u, isPublished: u.isPublished ?? true }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const courses = [...(raw.courses ?? [])]
+    .map((c) => ({ ...c, isPublished: c.isPublished ?? true }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   return { streams, subjects, universities, courses };
 }
@@ -345,6 +348,34 @@ function writeCachedPublicCatalog(version: number, data: CatalogData): void {
     window.localStorage.setItem(PUBLIC_CATALOG_CACHE_KEY, JSON.stringify(entry));
   } catch {
     // Ignore storage quota or private browsing errors
+  }
+}
+
+async function fetchStaticPublicSnapshot(): Promise<{ version: number; data: CatalogData } | null> {
+  try {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+    const rawBase =
+      (typeof import.meta !== 'undefined' &&
+        (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL) ||
+      '/';
+    const baseUrl = rawBase.replace(/\/?$/, '/');
+    const res = await fetch(`${baseUrl}catalog-snapshot.json`, { cache: 'default' });
+    if (!res.ok) return null;
+    const parsed = (await res.json()) as Partial<CatalogData> & { version?: number };
+    if (
+      !Array.isArray(parsed.streams) ||
+      !Array.isArray(parsed.subjects) ||
+      !Array.isArray(parsed.universities) ||
+      !Array.isArray(parsed.courses)
+    ) {
+      return null;
+    }
+    return {
+      version: Number(parsed.version ?? 0),
+      data: normalizeAndSortCatalog(parsed),
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -456,6 +487,19 @@ export async function ensurePublicSnapshotExists(
   }
 }
 
+export async function getCurrentSnapshotVersion(): Promise<number> {
+  try {
+    const metaSnap = await getDoc(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_META_ID));
+    if (metaSnap.exists()) {
+      const ver = Number(metaSnap.data()?.version ?? 0);
+      if (ver > 0) return ver;
+    }
+  } catch {
+    // Ignore read failure and fall back to current timestamp
+  }
+  return Date.now();
+}
+
 export async function publishCatalogSnapshot(
   uid: string,
   sourceCatalog?: CatalogData
@@ -474,7 +518,17 @@ export async function publishCatalogSnapshot(
     );
   }
 
-  const version = Math.max(1, Date.now());
+  let prevVersion = 0;
+  try {
+    const metaSnap = await getDoc(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_META_ID));
+    if (metaSnap.exists()) {
+      prevVersion = Number(metaSnap.data()?.version ?? 0) || 0;
+    }
+  } catch {
+    // Ignore meta read failures and fall back to current timestamp
+  }
+
+  const version = Math.max(1, Date.now(), prevVersion + 1);
   const batch = writeBatch(db);
   batch.set(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_PUBLISHED_ID), {
     id: SNAPSHOT_PUBLISHED_ID,
@@ -518,14 +572,32 @@ export async function fetchPublicCatalogOptimized(options?: {
     return normalizeAndSortCatalog(cached.data);
   }
 
+  let staticPromise: Promise<{ version: number; data: CatalogData } | null> | null = null;
+  const getStaticSnapshot = () => {
+    if (!staticPromise) {
+      staticPromise = fetchStaticPublicSnapshot();
+    }
+    return staticPromise;
+  };
+
   try {
     const metaSnap = await getDoc(doc(db, SNAPSHOT_COLLECTION, SNAPSHOT_META_ID));
     if (metaSnap.exists()) {
       const remoteVersion = Number(metaSnap.data()?.version ?? 0);
-      if (cached && remoteVersion > 0 && cached.version === remoteVersion) {
+      if (cached && remoteVersion > 0 && cached.version >= remoteVersion) {
         const normalizedCached = normalizeAndSortCatalog(cached.data);
         writeCachedPublicCatalog(remoteVersion, normalizedCached);
         return normalizedCached;
+      }
+
+      const staticSnapshot = await getStaticSnapshot();
+      if (
+        staticSnapshot &&
+        remoteVersion > 0 &&
+        staticSnapshot.version >= remoteVersion
+      ) {
+        writeCachedPublicCatalog(staticSnapshot.version, staticSnapshot.data);
+        return staticSnapshot.data;
       }
 
       const publishedSnap = await getDoc(
@@ -540,14 +612,24 @@ export async function fetchPublicCatalogOptimized(options?: {
       }
     }
 
+    const staticSnapshot = await getStaticSnapshot();
+    if (staticSnapshot) {
+      writeCachedPublicCatalog(staticSnapshot.version, staticSnapshot.data);
+      return staticSnapshot.data;
+    }
+
     // Fallback: snapshot not yet created in Firestore -> query published collections once
     const fallbackData = await fetchCatalogData(false);
     writeCachedPublicCatalog(0, fallbackData);
     return fallbackData;
   } catch (error) {
-    // Graceful resilience: serve stale localStorage cache if Firestore is offline/throttled
+    // Graceful resilience: serve localStorage cache or static hosted snapshot if Firestore is offline/throttled
     if (cached?.data) {
       return normalizeAndSortCatalog(cached.data);
+    }
+    const staticSnapshot = await getStaticSnapshot();
+    if (staticSnapshot) {
+      return staticSnapshot.data;
     }
     throw error;
   }

@@ -12,7 +12,7 @@ import { auth, googleProvider, testConnection } from '../lib/firebase';
 
 const CATALOG_CHANNEL_NAME = 'evident-classup-catalog';
 const CATALOG_STORAGE_KEY = 'evident-classup-catalog-updated-at';
-const FOCUS_REFRESH_COOLDOWN_MS = 15_000;
+const FOCUS_REFRESH_COOLDOWN_MS = 5 * 60_000;
 
 export interface RefreshCatalogOptions {
   silent?: boolean;

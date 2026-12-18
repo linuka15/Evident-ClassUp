@@ -13,6 +13,8 @@ import {
 import { useCatalog } from '../context/CatalogContext';
 import { SRI_LANKA_STARTER_TEMPLATE } from '../data/starterTemplate';
 import {
+  buildCompactPublishedSnapshotData,
+  getCurrentSnapshotVersion,
   importCatalogBundle,
   removeCourse,
   removeStream,
@@ -1079,6 +1081,21 @@ export function CatalogStudio() {
     const a = document.createElement('a');
     a.href = url;
     a.download = 'lanka-al-catalog.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadStaticSnapshot = async () => {
+    const version = await getCurrentSnapshotVersion();
+    const compact = buildCompactPublishedSnapshotData(catalog);
+    const payload = { version, ...compact };
+    const blob = new Blob([JSON.stringify(payload)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'catalog-snapshot.json';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2978,6 +2995,14 @@ export function CatalogStudio() {
               >
                 <Download className="w-4 h-4" />
                 Download Catalog JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDownloadStaticSnapshot()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#0F1520] border border-[#2D3B52] text-[#E2E8F0] rounded-lg hover:bg-[#192233] cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Download Static Snapshot (public/)
               </button>
               <button
                 type="button"
